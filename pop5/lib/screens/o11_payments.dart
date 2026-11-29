@@ -1,11 +1,488 @@
 import 'package:flutter/material.dart';
+import '../services/owner_api.dart';
 
-class O11PaymentsScreen extends StatelessWidget {
+class O11PaymentsScreen extends StatefulWidget {
   const O11PaymentsScreen({super.key});
 
+  @override
+  State<O11PaymentsScreen> createState() => _O11PaymentsScreenState();
+}
+
+class _O11PaymentsScreenState extends State<O11PaymentsScreen> {
   static const Color _dark = Color(0xFF262626);
   static const Color _muted = Color(0xFF6B6B6B);
   static const Color _border = Color(0xFFD0D0D0);
+
+  OwnerPaymentsData? _data;
+  bool _loading = true;
+  bool _submitting = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadPayments();
+  }
+
+  Future<void> _loadPayments() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final result = await OwnerApi.fetchPaymentsData();
+      if (!mounted) return;
+      setState(() {
+        _data = result;
+        _loading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _error = e.toString();
+        _loading = false;
+      });
+    }
+  }
+
+  String _formatRm(double value) {
+    final hasDecimals = (value * 100).round() % 100 != 0;
+    final raw =
+        hasDecimals ? value.toStringAsFixed(2) : value.round().toString();
+    final parts = raw.split('.');
+    final intPart = parts[0].replaceAllMapped(
+      RegExp(r'(\d)(?=(\d{3})+(?!\d))'),
+      (m) => '${m[1]},',
+    );
+    return parts.length > 1 ? 'RM $intPart.${parts[1]}' : 'RM $intPart';
+  }
+
+  Future<void> _openCollectDialog(FailedPaymentItem item) async {
+    String selectedMethod = 'Cash';
+    const methods = ['Cash', 'TnG', 'Bank QR', 'Card'];
+
+    final confirmed = await showModalBottomSheet<bool>(
+      context: context,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+      ),
+      builder: (ctx) {
+        return StatefulBuilder(
+          builder: (ctx, setSheetState) {
+            return Padding(
+              padding: const EdgeInsets.fromLTRB(16, 18, 16, 24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Collect RM ${item.amount.toStringAsFixed(2)}',
+                    style: const TextStyle(
+                      fontSize: 17,
+                      fontWeight: FontWeight.w700,
+                      color: _dark,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    '${item.title} · ${item.reason}',
+                    style: const TextStyle(fontSize: 13, color: _muted),
+                  ),
+                  const SizedBox(height: 14),
+                  const Text(
+                    'Payment method',
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                      color: _dark,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    children: methods.map((m) {
+                      final active = selectedMethod == m;
+                      return ChoiceChip(
+                        label: Text(m),
+                        selected: active,
+                        selectedColor: _dark,
+                        backgroundColor: Colors.white,
+                        labelStyle: TextStyle(
+                          color: active ? Colors.white : _dark,
+                          fontWeight: FontWeight.w600,
+                          fontSize: 12.5,
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(8),
+                          side: const BorderSide(color: _dark),
+                        ),
+                        onSelected: (_) =>
+                            setSheetState(() => selectedMethod = m),
+                      );
+                    }).toList(),
+                  ),
+                  const SizedBox(height: 18),
+                  SizedBox(
+                    width: double.infinity,
+                    height: 44,
+                    child: ElevatedButton(
+                      onPressed: () => Navigator.pop(ctx, true),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: _dark,
+                        foregroundColor: Colors.white,
+                        elevation: 0,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                      ),
+                      child: const Text(
+                        'Mark as collected',
+                        style: TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            );
+          },
+        );
+      },
+    );
+
+    if (confirmed != true || _submitting) return;
+    setState(() => _submitting = true);
+    try {
+      await OwnerApi.collectFailedPayment(
+        paymentId: item.paymentId,
+        method: selectedMethod,
+      );
+      if (!mounted) return;
+      _showSnack(
+          'Collected RM ${item.amount.toStringAsFixed(2)} via $selectedMethod');
+      await _loadPayments();
+    } catch (e) {
+      if (!mounted) return;
+      _showSnack('Failed to collect payment: $e');
+    } finally {
+      if (mounted) setState(() => _submitting = false);
+    }
+  }
+
+  Future<void> _openConfirmPendingDialog(PendingPaymentItem item) async {
+    const methods = ['Cash', 'TnG', 'Bank QR', 'Card'];
+    String selectedMethod =
+        methods.contains(item.preferredMethod) ? item.preferredMethod : 'Cash';
+
+    final confirmed = await showModalBottomSheet<bool>(
+      context: context,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+      ),
+      builder: (ctx) {
+        return StatefulBuilder(
+          builder: (ctx, setSheetState) {
+            return Padding(
+              padding: const EdgeInsets.fromLTRB(16, 18, 16, 24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Confirm payment',
+                    style: TextStyle(
+                      fontSize: 17,
+                      fontWeight: FontWeight.w700,
+                      color: _dark,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    '${item.title} (${item.rentalId})',
+                    style: const TextStyle(fontSize: 13, color: _muted),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    item.subtitle,
+                    style: const TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w700,
+                      color: _dark,
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  const Text(
+                    'Received via',
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                      color: _dark,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    children: methods.map((m) {
+                      final active = selectedMethod == m;
+                      return ChoiceChip(
+                        label: Text(m),
+                        selected: active,
+                        selectedColor: _dark,
+                        backgroundColor: Colors.white,
+                        labelStyle: TextStyle(
+                          color: active ? Colors.white : _dark,
+                          fontWeight: FontWeight.w600,
+                          fontSize: 12.5,
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(8),
+                          side: const BorderSide(color: _dark),
+                        ),
+                        onSelected: (_) =>
+                            setSheetState(() => selectedMethod = m),
+                      );
+                    }).toList(),
+                  ),
+                  const SizedBox(height: 18),
+                  SizedBox(
+                    width: double.infinity,
+                    height: 44,
+                    child: ElevatedButton(
+                      onPressed: () => Navigator.pop(ctx, true),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: _dark,
+                        foregroundColor: Colors.white,
+                        elevation: 0,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                      ),
+                      child: const Text(
+                        'Confirm payment',
+                        style: TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            );
+          },
+        );
+      },
+    );
+
+    if (confirmed != true || _submitting) return;
+    setState(() => _submitting = true);
+    try {
+      await OwnerApi.confirmPendingPaymentItem(
+        paymentId: item.paymentId,
+        rentalId: item.rentalId,
+        rentalStatus: item.rentalStatus,
+        method: selectedMethod,
+      );
+      if (!mounted) return;
+      _showSnack('Payment confirmed ($selectedMethod)');
+      await _loadPayments();
+    } catch (e) {
+      if (!mounted) return;
+      _showSnack('Failed to confirm payment: $e');
+    } finally {
+      if (mounted) setState(() => _submitting = false);
+    }
+  }
+
+  Future<void> _openRecordCashSheet() async {
+    final options = _data?.rentalOptions ?? [];
+    if (options.isEmpty) {
+      _showSnack('No rentals available to attach cash payment');
+      return;
+    }
+
+    PaymentRentalOption selectedRental = options.first;
+    String selectedType = selectedRental.rentalStatus == 'pending_payment'
+        ? 'upfront'
+        : 'late_charge';
+    final amountController = TextEditingController(
+      text: selectedRental.suggestedAmount > 0
+          ? selectedRental.suggestedAmount.toStringAsFixed(2)
+          : '',
+    );
+
+    final saved = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+      ),
+      builder: (ctx) {
+        return StatefulBuilder(
+          builder: (ctx, setSheetState) {
+            final bottomInset = MediaQuery.of(ctx).viewInsets.bottom;
+            return Padding(
+              padding: EdgeInsets.fromLTRB(16, 18, 16, 20 + bottomInset),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Record cash payment',
+                    style: TextStyle(
+                      fontSize: 17,
+                      fontWeight: FontWeight.w700,
+                      color: _dark,
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  const Text(
+                    'Booking',
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                      color: _dark,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  DropdownButtonFormField<PaymentRentalOption>(
+                    initialValue: selectedRental,
+                    isExpanded: true,
+                    decoration: _inputDecoration('Select booking'),
+                    items: options.map((opt) {
+                      return DropdownMenuItem(
+                        value: opt,
+                        child: Text(
+                          opt.label,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontSize: 13.5, color: _dark),
+                        ),
+                      );
+                    }).toList(),
+                    onChanged: (val) {
+                      if (val == null) return;
+                      setSheetState(() {
+                        selectedRental = val;
+                        selectedType = val.rentalStatus == 'pending_payment'
+                            ? 'upfront'
+                            : 'late_charge';
+                        amountController.text = val.suggestedAmount > 0
+                            ? val.suggestedAmount.toStringAsFixed(2)
+                            : '';
+                      });
+                    },
+                  ),
+                  const SizedBox(height: 12),
+                  const Text(
+                    'Charge type',
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                      color: _dark,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Wrap(
+                    spacing: 8,
+                    children: [
+                      ('upfront', 'Upfront'),
+                      ('extension', 'Extension'),
+                      ('late_charge', 'Late charge'),
+                    ].map((entry) {
+                      final active = selectedType == entry.$1;
+                      return ChoiceChip(
+                        label: Text(entry.$2),
+                        selected: active,
+                        selectedColor: _dark,
+                        backgroundColor: Colors.white,
+                        labelStyle: TextStyle(
+                          color: active ? Colors.white : _dark,
+                          fontWeight: FontWeight.w600,
+                          fontSize: 12.5,
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(8),
+                          side: const BorderSide(color: _dark),
+                        ),
+                        onSelected: (_) =>
+                            setSheetState(() => selectedType = entry.$1),
+                      );
+                    }).toList(),
+                  ),
+                  const SizedBox(height: 12),
+                  const Text(
+                    'Amount (RM)',
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                      color: _dark,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  TextField(
+                    controller: amountController,
+                    keyboardType:
+                        const TextInputType.numberWithOptions(decimal: true),
+                    style: const TextStyle(fontSize: 14, color: _dark),
+                    decoration: _inputDecoration('e.g. 15.00'),
+                  ),
+                  const SizedBox(height: 16),
+                  SizedBox(
+                    width: double.infinity,
+                    height: 46,
+                    child: ElevatedButton(
+                      onPressed: () => Navigator.pop(ctx, true),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: _dark,
+                        foregroundColor: Colors.white,
+                        elevation: 0,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                      ),
+                      child: const Text(
+                        'Save cash payment',
+                        style: TextStyle(
+                          fontSize: 14.5,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            );
+          },
+        );
+      },
+    );
+
+    final parsedAmount = double.tryParse(amountController.text.trim()) ?? 0.0;
+    amountController.dispose();
+
+    if (saved != true || _submitting) return;
+    if (parsedAmount <= 0) {
+      _showSnack('Please enter a valid amount');
+      return;
+    }
+
+    setState(() => _submitting = true);
+    try {
+      await OwnerApi.recordCashPayment(
+        rentalId: selectedRental.rentalId,
+        rentalStatus: selectedRental.rentalStatus,
+        amount: parsedAmount,
+        paymentType: selectedType,
+      );
+      if (!mounted) return;
+      _showSnack('Cash payment RM ${parsedAmount.toStringAsFixed(2)} recorded');
+      await _loadPayments();
+    } catch (e) {
+      if (!mounted) return;
+      _showSnack('Failed to record cash payment: $e');
+    } finally {
+      if (mounted) setState(() => _submitting = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -28,198 +505,292 @@ class O11PaymentsScreen extends StatelessWidget {
             fontWeight: FontWeight.w700,
           ),
         ),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.refresh, color: _dark),
+            tooltip: 'Refresh',
+            onPressed: _loading ? null : _loadPayments,
+          ),
+        ],
         bottom: PreferredSize(
           preferredSize: const Size.fromHeight(1),
           child: Container(height: 1, color: const Color(0xFFEAEAEA)),
         ),
       ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+      body: RefreshIndicator(
+        color: _dark,
+        onRefresh: _loadPayments,
+        child: SingleChildScrollView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+          child: _loading
+              ? const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 120),
+                  child: Center(
+                    child: CircularProgressIndicator(color: _dark),
+                  ),
+                )
+              : _error != null
+                  ? Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 80),
+                      child: Center(
+                        child: Column(
+                          children: [
+                            Text(
+                              'Failed to load payments:\n$_error',
+                              textAlign: TextAlign.center,
+                              style:
+                                  const TextStyle(color: _muted, fontSize: 13),
+                            ),
+                            const SizedBox(height: 12),
+                            OutlinedButton(
+                              onPressed: _loadPayments,
+                              child: const Text(
+                                'Retry',
+                                style: TextStyle(color: _dark),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    )
+                  : _buildContent(),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildContent() {
+    final data = _data!;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        // Top KPI Cards
+        Row(
           children: [
-            // Top KPI Cards
-            Row(
-              children: [
-                Expanded(child: _buildSummaryCard('RM 180', 'Today')),
-                const SizedBox(width: 12),
-                Expanded(child: _buildSummaryCard('RM 1,420', 'This month')),
-              ],
+            Expanded(
+              child: _buildSummaryCard(_formatRm(data.todayRevenue), 'Today'),
             ),
-            const SizedBox(height: 18),
-
-            // Failed auto-charges
-            const Text(
-              'Failed auto-charges',
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w700,
-                color: _dark,
-              ),
-            ),
-            const SizedBox(height: 8),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: _border, width: 1.2),
-              ),
-              child: Row(
-                children: [
-                  const Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Scooter S02 · mei_ling',
-                          style: TextStyle(
-                            fontSize: 13.5,
-                            fontWeight: FontWeight.w700,
-                            color: _dark,
-                          ),
-                        ),
-                        SizedBox(height: 2),
-                        Text(
-                          'Card declined · RM 10.00',
-                          style: TextStyle(fontSize: 12, color: _muted),
-                        ),
-                      ],
-                    ),
-                  ),
-                  _buildBadge('FAILED', filled: false),
-                  const SizedBox(width: 8),
-                  _buildSmallDarkButton(
-                    'Collect',
-                    onTap: () => _showSnack(context, 'Collecting RM 10.00...'),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 18),
-
-            // Waiting for confirmation
-            const Text(
-              'Waiting for confirmation',
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w700,
-                color: _dark,
-              ),
-            ),
-            const SizedBox(height: 8),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: _border, width: 1.2),
-              ),
-              child: Row(
-                children: [
-                  const Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Scooter S01 · ahmad_rides',
-                          style: TextStyle(
-                            fontSize: 13.5,
-                            fontWeight: FontWeight.w700,
-                            color: _dark,
-                          ),
-                        ),
-                        SizedBox(height: 2),
-                        Text(
-                          'Pay at counter · RM 30.00',
-                          style: TextStyle(fontSize: 12, color: _muted),
-                        ),
-                      ],
-                    ),
-                  ),
-                  _buildSmallDarkButton(
-                    'Open',
-                    onTap: () =>
-                        _showSnack(context, 'Opening counter payment...'),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 18),
-
-            // Recent payments
-            const Text(
-              'Recent payments',
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w700,
-                color: _dark,
-              ),
-            ),
-            const SizedBox(height: 8),
-            Container(
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: _border, width: 1.2),
-              ),
-              child: Column(
-                children: [
-                  _buildPaymentRow(
-                    title: 'Scooter S02 · late charge',
-                    subtitle: 'Visa •••• 4417 · RM 10.00',
-                    badge: 'AUTO',
-                    filledBadge: true,
-                  ),
-                  const Divider(height: 1, color: _border),
-                  _buildPaymentRow(
-                    title: 'Bicycle B02 · ahmad_rides',
-                    subtitle: 'Touch \'n Go · RM 24.00',
-                    badge: 'PAID',
-                  ),
-                  const Divider(height: 1, color: _border),
-                  _buildPaymentRow(
-                    title: 'Bicycle B04 · Walk-in',
-                    subtitle: 'Cash · RM 16.00',
-                    badge: 'PAID',
-                  ),
-                  const Divider(height: 1, color: _border),
-                  _buildPaymentRow(
-                    title: 'Scooter S02 · mei_ling',
-                    subtitle: 'Bank QR · RM 20.00',
-                    badge: 'PAID',
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 16),
-
-            // Record cash payment button
-            SizedBox(
-              width: double.infinity,
-              height: 46,
-              child: OutlinedButton.icon(
-                onPressed: () =>
-                    _showSnack(context, 'Record cash payment dialog'),
-                icon: const Icon(Icons.add, color: _dark, size: 20),
-                label: const Text(
-                  'Record cash payment',
-                  style: TextStyle(
-                    color: _dark,
-                    fontSize: 14,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                style: OutlinedButton.styleFrom(
-                  side: const BorderSide(color: _dark, width: 1.4),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: _buildSummaryCard(
+                _formatRm(data.monthRevenue),
+                'This month',
               ),
             ),
           ],
         ),
+        const SizedBox(height: 18),
+
+        // Failed auto-charges
+        const Text(
+          'Failed auto-charges',
+          style: TextStyle(
+            fontSize: 13,
+            fontWeight: FontWeight.w700,
+            color: _dark,
+          ),
+        ),
+        const SizedBox(height: 8),
+        if (data.failedCharges.isEmpty)
+          _buildEmptyBox('No failed auto-charges.')
+        else
+          Container(
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: _border, width: 1.2),
+            ),
+            child: ListView.separated(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              itemCount: data.failedCharges.length,
+              separatorBuilder: (_, __) =>
+                  const Divider(height: 1, color: _border),
+              itemBuilder: (context, index) {
+                final item = data.failedCharges[index];
+                return Padding(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              item.title,
+                              style: const TextStyle(
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w700,
+                                color: _dark,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              '${item.reason} · RM ${item.amount.toStringAsFixed(2)}',
+                              style:
+                                  const TextStyle(fontSize: 12, color: _muted),
+                            ),
+                          ],
+                        ),
+                      ),
+                      _buildBadge('FAILED', filled: false),
+                      const SizedBox(width: 8),
+                      _buildSmallDarkButton(
+                        'Collect',
+                        onTap: () => _openCollectDialog(item),
+                      ),
+                    ],
+                  ),
+                );
+              },
+            ),
+          ),
+        const SizedBox(height: 18),
+
+        // Waiting for confirmation
+        const Text(
+          'Waiting for confirmation',
+          style: TextStyle(
+            fontSize: 13,
+            fontWeight: FontWeight.w700,
+            color: _dark,
+          ),
+        ),
+        const SizedBox(height: 8),
+        if (data.waitingConfirmation.isEmpty)
+          _buildEmptyBox('No payments waiting for confirmation.')
+        else
+          Container(
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: _border, width: 1.2),
+            ),
+            child: ListView.separated(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              itemCount: data.waitingConfirmation.length,
+              separatorBuilder: (_, __) =>
+                  const Divider(height: 1, color: _border),
+              itemBuilder: (context, index) {
+                final item = data.waitingConfirmation[index];
+                return Padding(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              item.title,
+                              style: const TextStyle(
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w700,
+                                color: _dark,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              item.subtitle,
+                              style:
+                                  const TextStyle(fontSize: 12, color: _muted),
+                            ),
+                          ],
+                        ),
+                      ),
+                      _buildSmallDarkButton(
+                        'Open',
+                        onTap: () => _openConfirmPendingDialog(item),
+                      ),
+                    ],
+                  ),
+                );
+              },
+            ),
+          ),
+        const SizedBox(height: 18),
+
+        // Recent payments
+        const Text(
+          'Recent payments',
+          style: TextStyle(
+            fontSize: 13,
+            fontWeight: FontWeight.w700,
+            color: _dark,
+          ),
+        ),
+        const SizedBox(height: 8),
+        if (data.recentPayments.isEmpty)
+          _buildEmptyBox('No completed payments recorded yet.')
+        else
+          Container(
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: _border, width: 1.2),
+            ),
+            child: ListView.separated(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              itemCount: data.recentPayments.length,
+              separatorBuilder: (_, __) =>
+                  const Divider(height: 1, color: _border),
+              itemBuilder: (context, index) {
+                final item = data.recentPayments[index];
+                return _buildPaymentRow(
+                  title: item.title,
+                  subtitle: item.subtitle,
+                  badge: item.isAuto ? 'AUTO' : 'PAID',
+                  filledBadge: item.isAuto,
+                );
+              },
+            ),
+          ),
+        const SizedBox(height: 16),
+
+        // Record cash payment button
+        SizedBox(
+          width: double.infinity,
+          height: 46,
+          child: OutlinedButton.icon(
+            onPressed: _submitting ? null : _openRecordCashSheet,
+            icon: const Icon(Icons.add, color: _dark, size: 20),
+            label: const Text(
+              'Record cash payment',
+              style: TextStyle(
+                color: _dark,
+                fontSize: 14,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            style: OutlinedButton.styleFrom(
+              side: const BorderSide(color: _dark, width: 1.4),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(10),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildEmptyBox(String text) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: _border, width: 1.2),
+      ),
+      child: Text(
+        text,
+        style: const TextStyle(fontSize: 12.5, color: _muted),
       ),
     );
   }
@@ -312,7 +883,7 @@ class O11PaymentsScreen extends StatelessWidget {
     return SizedBox(
       height: 34,
       child: ElevatedButton(
-        onPressed: onTap,
+        onPressed: _submitting ? null : onTap,
         style: ElevatedButton.styleFrom(
           backgroundColor: _dark,
           foregroundColor: Colors.white,
@@ -330,9 +901,25 @@ class O11PaymentsScreen extends StatelessWidget {
     );
   }
 
-  void _showSnack(BuildContext context, String text) {
+  InputDecoration _inputDecoration(String hint) {
+    return InputDecoration(
+      hintText: hint,
+      hintStyle: const TextStyle(color: _muted, fontSize: 14),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(8),
+        borderSide: const BorderSide(color: _border, width: 1.2),
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(8),
+        borderSide: const BorderSide(color: _dark, width: 1.5),
+      ),
+    );
+  }
+
+  void _showSnack(String text) {
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(text), duration: const Duration(seconds: 1)),
+      SnackBar(content: Text(text), duration: const Duration(seconds: 2)),
     );
   }
 }

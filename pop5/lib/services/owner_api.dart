@@ -116,6 +116,93 @@ class MaintenancePriorityItem {
   }
 }
 
+/// Failed auto-charge item for O11 Payments (ADP-134).
+class FailedPaymentItem {
+  final String paymentId;
+  final String rentalId;
+  final String title;
+  final String reason;
+  final double amount;
+
+  const FailedPaymentItem({
+    required this.paymentId,
+    required this.rentalId,
+    required this.title,
+    required this.reason,
+    required this.amount,
+  });
+}
+
+/// Counter/pending payment item for O11 Payments (ADP-134).
+class PendingPaymentItem {
+  final String? paymentId;
+  final String rentalId;
+  final String rentalStatus;
+  final String title;
+  final String subtitle;
+  final double amount;
+  final String preferredMethod;
+
+  const PendingPaymentItem({
+    this.paymentId,
+    required this.rentalId,
+    required this.rentalStatus,
+    required this.title,
+    required this.subtitle,
+    required this.amount,
+    required this.preferredMethod,
+  });
+}
+
+/// Completed payment row for O11 Payments (ADP-134).
+class CompletedPaymentItem {
+  final String id;
+  final String title;
+  final String subtitle;
+  final bool isAuto;
+
+  const CompletedPaymentItem({
+    required this.id,
+    required this.title,
+    required this.subtitle,
+    required this.isAuto,
+  });
+}
+
+/// Selectable rental option for manual cash payment recording in O11.
+class PaymentRentalOption {
+  final String rentalId;
+  final String rentalStatus;
+  final String label;
+  final double suggestedAmount;
+
+  const PaymentRentalOption({
+    required this.rentalId,
+    required this.rentalStatus,
+    required this.label,
+    required this.suggestedAmount,
+  });
+}
+
+/// Aggregated payment dashboard data for O11 Payments (ADP-134).
+class OwnerPaymentsData {
+  final double todayRevenue;
+  final double monthRevenue;
+  final List<FailedPaymentItem> failedCharges;
+  final List<PendingPaymentItem> waitingConfirmation;
+  final List<CompletedPaymentItem> recentPayments;
+  final List<PaymentRentalOption> rentalOptions;
+
+  const OwnerPaymentsData({
+    required this.todayRevenue,
+    required this.monthRevenue,
+    required this.failedCharges,
+    required this.waitingConfirmation,
+    required this.recentPayments,
+    required this.rentalOptions,
+  });
+}
+
 /// Customer-reported issue item for O13 Service History (ADP-136).
 class CustomerReportItem {
   final String title;
@@ -210,12 +297,12 @@ class OwnerApi {
       try {
         final paymentRows = await supabase
             .from('payments')
-            .select('amount, status, created_at')
+            .select('amount, status, created_at, paid_at')
             .eq('status', 'completed');
 
         for (final p in paymentRows) {
           final amount = double.tryParse(p['amount']?.toString() ?? '') ?? 0.0;
-          final rawDate = p['created_at']?.toString();
+          final rawDate = (p['paid_at'] ?? p['created_at'])?.toString();
           if (rawDate == null) continue;
           final dt = DateTime.parse(rawDate).toLocal();
 
@@ -327,6 +414,325 @@ class OwnerApi {
         unreadAlertCount: 3,
         latestAlertTitle: 'Scooter S02 left Kulai Park',
         aiMaintenanceCount: 2,
+      );
+
+  // ---------- O11 Payments & Cash Recording (ADP-134) ----------
+
+  static Future<OwnerPaymentsData> fetchPaymentsData() async {
+    try {
+      final now = DateTime.now();
+
+      final paymentRows = await supabase
+          .from('payments')
+          .select(
+              'id, rental_id, payment_method, payment_type, is_auto, amount, status, failure_reason, receipt_no, created_at, paid_at, rentals(id, status, is_walk_in, walk_in_name, vehicles(id, type), users(username, full_name))')
+          .order('created_at', ascending: false)
+          .limit(100);
+
+      double todayRevenue = 0.0;
+      double monthRevenue = 0.0;
+      final List<FailedPaymentItem> failedCharges = [];
+      final List<PendingPaymentItem> waitingConfirmation = [];
+      final List<CompletedPaymentItem> recentPayments = [];
+      final Set<String> pendingRentalIds = {};
+      final Map<String, double> pendingAmountByRental = {};
+
+      for (final raw in paymentRows) {
+        final p = Map<String, dynamic>.from(raw as Map);
+        final id = (p['id'] ?? '').toString();
+        final rId = (p['rental_id'] ?? '').toString();
+        final status = (p['status'] ?? '').toString().toLowerCase();
+        final method = (p['payment_method'] ?? 'Cash').toString();
+        final type = (p['payment_type'] ?? 'upfront').toString().toLowerCase();
+        final isAuto = p['is_auto'] == true;
+        final amount = double.tryParse(p['amount']?.toString() ?? '') ?? 0.0;
+
+        final rentalMap = p['rentals'] as Map?;
+        final vMap = rentalMap?['vehicles'] as Map?;
+        final vehicleTitle = vMap != null
+            ? _vehicleTitle(vMap)
+            : (rId.isNotEmpty ? 'Booking $rId' : 'Vehicle');
+        final customerName = _paymentCustomerName(rentalMap);
+        final rentalStatus =
+            (rentalMap?['status'] ?? '').toString().toLowerCase();
+
+        if (status == 'completed') {
+          final rawTs = (p['paid_at'] ?? p['created_at'])?.toString();
+          String datePrefix = '';
+          if (rawTs != null) {
+            final dt = DateTime.parse(rawTs).toLocal();
+            datePrefix = '${formatDate(dt)} · ';
+            if (dt.year == now.year && dt.month == now.month) {
+              monthRevenue += amount;
+              if (dt.day == now.day) {
+                todayRevenue += amount;
+              }
+            }
+          }
+
+          if (recentPayments.length < 25) {
+            final title = (type == 'late' || type == 'late_charge')
+                ? '$vehicleTitle · late charge'
+                : (type == 'extension'
+                    ? '$vehicleTitle · extension'
+                    : '$vehicleTitle · $customerName');
+            recentPayments.add(CompletedPaymentItem(
+              id: id,
+              title: title,
+              subtitle:
+                  '$datePrefix${_formatPaymentMethod(method)} · RM ${amount.toStringAsFixed(2)}',
+              isAuto: isAuto,
+            ));
+          }
+        } else if (status == 'failed') {
+          final reason = (p['failure_reason'] ?? '').toString().trim();
+          failedCharges.add(FailedPaymentItem(
+            paymentId: id,
+            rentalId: rId,
+            title: '$vehicleTitle · $customerName',
+            reason: reason.isNotEmpty ? reason : 'Auto-charge failed',
+            amount: amount,
+          ));
+        } else if (status == 'pending') {
+          if (rId.isNotEmpty) {
+            pendingRentalIds.add(rId);
+            pendingAmountByRental[rId] = amount;
+          }
+          final typeLabel =
+              type == 'extension' ? 'Extension payment' : 'Pay at counter';
+          waitingConfirmation.add(PendingPaymentItem(
+            paymentId: id,
+            rentalId: rId,
+            rentalStatus: rentalStatus,
+            title: '$vehicleTitle · $customerName',
+            subtitle: '$typeLabel · RM ${amount.toStringAsFixed(2)}',
+            amount: amount,
+            preferredMethod: method,
+          ));
+        }
+      }
+
+      // Also include open/recent rentals for counter confirmation & cash recording
+      final rentalRows = await supabase
+          .from('rentals')
+          .select('*, vehicles(id, type), users(username, full_name)')
+          .order('scheduled_start_time', ascending: false)
+          .limit(30);
+
+      final List<PaymentRentalOption> rentalOptions = [];
+
+      for (final raw in rentalRows) {
+        final r = Map<String, dynamic>.from(raw as Map);
+        final rId = (r['id'] ?? '').toString();
+        final rStatus = (r['status'] ?? '').toString().toLowerCase();
+        if (rId.isEmpty || rStatus == 'cancelled') continue;
+
+        final vMap = r['vehicles'] as Map?;
+        final vehicleTitle = vMap != null ? _vehicleTitle(vMap) : 'Vehicle';
+        final customerName = _paymentCustomerName(r);
+        final pendingAmt = pendingAmountByRental[rId] ?? 0.0;
+
+        if (rStatus == 'pending_payment' && !pendingRentalIds.contains(rId)) {
+          waitingConfirmation.add(PendingPaymentItem(
+            paymentId: null,
+            rentalId: rId,
+            rentalStatus: rStatus,
+            title: '$vehicleTitle · $customerName',
+            subtitle: pendingAmt > 0
+                ? 'Pay at counter · RM ${pendingAmt.toStringAsFixed(2)}'
+                : 'Pay at counter',
+            amount: pendingAmt,
+            preferredMethod: 'Cash',
+          ));
+        }
+
+        rentalOptions.add(PaymentRentalOption(
+          rentalId: rId,
+          rentalStatus: rStatus,
+          label: '$rId · $vehicleTitle ($customerName)',
+          suggestedAmount: pendingAmt,
+        ));
+      }
+
+      return OwnerPaymentsData(
+        todayRevenue: todayRevenue,
+        monthRevenue: monthRevenue,
+        failedCharges: failedCharges,
+        waitingConfirmation: waitingConfirmation,
+        recentPayments: recentPayments,
+        rentalOptions: rentalOptions,
+      );
+    } catch (e) {
+      if (AppConfig.uiPreviewMode) {
+        debugPrint('Preview mode: using sample payments data. $e');
+        return _samplePaymentsData;
+      }
+      rethrow;
+    }
+  }
+
+  /// Marks a failed auto-charge payment as collected via [method].
+  static Future<void> collectFailedPayment({
+    required String paymentId,
+    required String method,
+  }) async {
+    final uid = supabase.auth.currentUser?.id;
+    final nowIso = DateTime.now().toUtc().toIso8601String();
+    final updated = await supabase
+        .from('payments')
+        .update({
+          'status': 'completed',
+          'payment_method': method,
+          'failure_reason': null,
+          if (uid != null) 'confirmed_by': uid,
+          'paid_at': nowIso,
+        })
+        .eq('id', paymentId)
+        .select('id');
+    if (updated.isEmpty) {
+      throw Exception('Permission denied or payment record not found');
+    }
+  }
+
+  /// Confirms a pending counter or extension payment.
+  static Future<void> confirmPendingPaymentItem({
+    String? paymentId,
+    required String rentalId,
+    required String rentalStatus,
+    required String method,
+  }) async {
+    final uid = supabase.auth.currentUser?.id;
+    final nowIso = DateTime.now().toUtc().toIso8601String();
+
+    if (rentalStatus == 'pending_payment' && rentalId.isNotEmpty) {
+      await confirmPayment(rentalId, method);
+    }
+
+    if (paymentId != null && paymentId.isNotEmpty) {
+      final updated = await supabase
+          .from('payments')
+          .update({
+            'status': 'completed',
+            'payment_method': method,
+            if (uid != null) 'confirmed_by': uid,
+            'paid_at': nowIso,
+          })
+          .eq('id', paymentId)
+          .select('id');
+      if (updated.isEmpty) {
+        throw Exception('Permission denied or payment record not found');
+      }
+    }
+  }
+
+  /// Records a manual cash payment for [rentalId] in `payments`.
+  static Future<void> recordCashPayment({
+    required String rentalId,
+    required String rentalStatus,
+    required double amount,
+    String paymentType = 'upfront',
+  }) async {
+    final uid = supabase.auth.currentUser?.id;
+    final nowIso = DateTime.now().toUtc().toIso8601String();
+
+    if (rentalStatus == 'pending_payment') {
+      await confirmPayment(rentalId, 'Cash');
+    }
+
+    final existingPending = await supabase
+        .from('payments')
+        .select('id')
+        .eq('rental_id', rentalId)
+        .eq('status', 'pending')
+        .limit(1);
+
+    if (existingPending.isNotEmpty) {
+      await supabase.from('payments').update({
+        'payment_method': 'Cash',
+        'amount': amount,
+        'status': 'completed',
+        'is_auto': false,
+        if (uid != null) 'confirmed_by': uid,
+        'paid_at': nowIso,
+      }).eq('id', existingPending.first['id']);
+      return;
+    }
+
+    if (rentalStatus != 'pending_payment') {
+      await supabase.from('payments').insert({
+        'rental_id': rentalId,
+        if (uid != null) 'confirmed_by': uid,
+        'payment_method': 'Cash',
+        'payment_type': paymentType,
+        'is_auto': false,
+        'amount': amount,
+        'status': 'completed',
+        'created_at': nowIso,
+        'paid_at': nowIso,
+      });
+    }
+  }
+
+  static String _paymentCustomerName(Map? rentalMap) {
+    if (rentalMap == null) return 'Customer';
+    if (rentalMap['is_walk_in'] == true) {
+      final walkIn = (rentalMap['walk_in_name'] ?? '').toString().trim();
+      return walkIn.isNotEmpty ? walkIn : 'Walk-in';
+    }
+    final userMap = rentalMap['users'] as Map?;
+    final username = (userMap?['username'] ?? '').toString().trim();
+    if (username.isNotEmpty) return username;
+    final fullName = (userMap?['full_name'] ?? '').toString().trim();
+    return fullName.isNotEmpty ? fullName : 'Customer';
+  }
+
+  static String _formatPaymentMethod(String method) {
+    switch (method.trim()) {
+      case 'TnG':
+        return "Touch 'n Go";
+      default:
+        return method;
+    }
+  }
+
+  static OwnerPaymentsData get _samplePaymentsData => const OwnerPaymentsData(
+        todayRevenue: 180,
+        monthRevenue: 1420,
+        failedCharges: [
+          FailedPaymentItem(
+            paymentId: 'sample-fail-1',
+            rentalId: 'RNT-10035',
+            title: 'Scooter S02 · mei_ling',
+            reason: 'Card declined',
+            amount: 10.00,
+          ),
+        ],
+        waitingConfirmation: [
+          PendingPaymentItem(
+            paymentId: 'sample-pend-1',
+            rentalId: 'RNT-10046',
+            rentalStatus: 'pending_payment',
+            title: 'Scooter S01 · ahmad_rides',
+            subtitle: 'Pay at counter · RM 30.00',
+            amount: 30.00,
+            preferredMethod: 'Cash',
+          ),
+        ],
+        recentPayments: [
+          CompletedPaymentItem(
+            id: 'sample-1',
+            title: 'Scooter S02 · late charge',
+            subtitle: 'Card · RM 10.00',
+            isAuto: true,
+          ),
+          CompletedPaymentItem(
+            id: 'sample-2',
+            title: 'Bicycle B02 · ahmad_rides',
+            subtitle: "Touch 'n Go · RM 24.00",
+            isAuto: false,
+          ),
+        ],
+        rentalOptions: [],
       );
 
   // ---------- O12 AI Maintenance Priority (ADP-135) ----------
@@ -632,8 +1038,6 @@ class OwnerApi {
 
   // ---------- O13 Service History & Repair Status (ADP-136) ----------
 
-  /// Loads live repair status, customer-reported issues, and completed service
-  /// logs from `vehicles` and `maintenance_logs`.
   static Future<VehicleServiceData> fetchVehicleServiceData({
     String? vehicleId,
     required String vehicleName,
@@ -644,7 +1048,6 @@ class OwnerApi {
       String resolvedTitle = vehicleName;
       bool isUnderRepair = fallbackUnderRepair;
 
-      // 1. Resolve vehicle row (by ID or by matching title)
       final vehicleRows =
           await supabase.from('vehicles').select('id, type, status');
       Map<String, dynamic>? matchedVehicle;
@@ -681,7 +1084,6 @@ class OwnerApi {
         );
       }
 
-      // 2. Query maintenance_logs for this vehicle
       final logRows = await supabase
           .from('maintenance_logs')
           .select(
@@ -774,7 +1176,6 @@ class OwnerApi {
     }
   }
 
-  /// Toggles `vehicles.status` between `'Under repair'` and `'Available'`.
   static Future<void> setVehicleUnderRepair(
     String vehicleId,
     bool underRepair,
@@ -803,8 +1204,6 @@ class OwnerApi {
     }
   }
 
-  /// Inserts a completed service record into `maintenance_logs` and resolves
-  /// any pending maintenance items for [vehicleId].
   static Future<ServiceLogItem> addMaintenanceRecord({
     required String vehicleId,
     required String workDone,
@@ -880,14 +1279,14 @@ class OwnerApi {
 
       final paymentRows = await supabase
           .from('payments')
-          .select('amount, status, created_at')
+          .select('amount, status, created_at, paid_at')
           .eq('status', 'completed')
           .gte('created_at', startUtc)
           .lte('created_at', endUtc);
 
       for (final p in paymentRows) {
         final amount = double.tryParse(p['amount']?.toString() ?? '') ?? 0.0;
-        final rawDate = p['created_at']?.toString();
+        final rawDate = (p['paid_at'] ?? p['created_at'])?.toString();
         if (rawDate == null) continue;
         final dt = DateTime.parse(rawDate).toLocal();
         totalRevenue += amount;
