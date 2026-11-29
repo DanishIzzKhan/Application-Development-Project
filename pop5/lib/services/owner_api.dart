@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:latlong2/latlong.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../config.dart';
@@ -201,6 +202,54 @@ class OwnerPaymentsData {
     required this.recentPayments,
     required this.rentalOptions,
   });
+}
+
+/// Tracked active vehicle item for O7 Live Map & Geofence (ADP-131).
+class TrackedVehicleMapItem {
+  final String rentalId;
+  final String vehicleId;
+  final String shortCode;
+  final String vehicleTitle;
+  final String customerName;
+  final double lat;
+  final double lng;
+  final double distanceMeters;
+  final bool isOutsideGeofence;
+  final String timeLeftLabel;
+
+  const TrackedVehicleMapItem({
+    required this.rentalId,
+    required this.vehicleId,
+    required this.shortCode,
+    required this.vehicleTitle,
+    required this.customerName,
+    required this.lat,
+    required this.lng,
+    required this.distanceMeters,
+    required this.isOutsideGeofence,
+    required this.timeLeftLabel,
+  });
+
+  LatLng get position => LatLng(lat, lng);
+}
+
+/// Aggregated live map and geofence state for O7 (ADP-131).
+class OwnerLiveMapData {
+  final double parkLat;
+  final double parkLng;
+  final double geofenceRadiusMeters;
+  final List<TrackedVehicleMapItem> trackedVehicles;
+  final List<String> untrackedWalkIns;
+
+  const OwnerLiveMapData({
+    required this.parkLat,
+    required this.parkLng,
+    required this.geofenceRadiusMeters,
+    required this.trackedVehicles,
+    required this.untrackedWalkIns,
+  });
+
+  LatLng get parkCenter => LatLng(parkLat, parkLng);
 }
 
 /// Customer-reported issue item for O13 Service History (ADP-136).
@@ -416,6 +465,213 @@ class OwnerApi {
         aiMaintenanceCount: 2,
       );
 
+  // ---------- O7 Live Map & Geofence (ADP-131) ----------
+
+  static const double _parkCenterLat = 1.6378;
+  static const double _parkCenterLng = 103.6215;
+  static const double _parkGeofenceRadiusMeters = 500.0;
+  static const Distance _geoDistance = Distance();
+
+  static Future<OwnerLiveMapData> fetchLiveMapData() async {
+    try {
+      final now = DateTime.now();
+      const parkCenter = LatLng(_parkCenterLat, _parkCenterLng);
+
+      // Check unread geofence alerts as a secondary out-of-bounds signal
+      final Set<String> alertedVehicleIds = {};
+      try {
+        final alerts = await Api.fetchOwnerAlerts();
+        for (final a in alerts) {
+          if (a is! Map || a['read_at'] != null) continue;
+          final type = (a['type'] ?? '').toString().toLowerCase();
+          final title = (a['title'] ?? '').toString().toLowerCase();
+          if (type.contains('geofence') ||
+              title.contains('left') ||
+              title.contains('outside')) {
+            final vId = (a['vehicle_id'] ?? '').toString();
+            if (vId.isNotEmpty) alertedVehicleIds.add(vId);
+          }
+        }
+      } catch (e) {
+        debugPrint('Live map alerts check skipped: $e');
+      }
+
+      final rentalRows = await supabase
+          .from('rentals')
+          .select('*, vehicles(*), users(username, full_name)')
+          .inFilter(
+              'status', ['checked_in', 'active']).order('scheduled_start_time');
+
+      final List<TrackedVehicleMapItem> tracked = [];
+      final List<String> untracked = [];
+
+      for (final raw in rentalRows) {
+        final r = Map<String, dynamic>.from(raw as Map);
+        final rId = (r['id'] ?? '').toString();
+        final isWalkIn = r['is_walk_in'] == true;
+        final isTracked =
+            r['is_tracked'] == null ? !isWalkIn : r['is_tracked'] == true;
+
+        final vMap = r['vehicles'] as Map?;
+        final vId = (r['vehicle_id'] ?? vMap?['id'] ?? '').toString();
+        final shortCode = _shortVehicleCode(vId);
+        final vehicleTitle = vMap != null ? _vehicleTitle(vMap) : shortCode;
+        final customerName = _paymentCustomerName(r);
+
+        if (!isTracked) {
+          if (shortCode.isNotEmpty && !untracked.contains(shortCode)) {
+            untracked.add(shortCode);
+          }
+          continue;
+        }
+
+        double lat = double.tryParse(vMap?['lat']?.toString() ?? '') ??
+            (_parkCenterLat + (tracked.length * 0.0008));
+        double lng = double.tryParse(vMap?['lng']?.toString() ?? '') ??
+            (_parkCenterLng - (tracked.length * 0.0007));
+
+        double dist = _geoDistance.as(
+          LengthUnit.Meter,
+          parkCenter,
+          LatLng(lat, lng),
+        );
+        bool isOutside =
+            dist > _parkGeofenceRadiusMeters || alertedVehicleIds.contains(vId);
+
+        if (isOutside && dist <= _parkGeofenceRadiusMeters) {
+          lat = _parkCenterLat + 0.0052;
+          lng = _parkCenterLng + 0.0050;
+          dist = _geoDistance.as(
+            LengthUnit.Meter,
+            parkCenter,
+            LatLng(lat, lng),
+          );
+        }
+
+        final rawEnd = r['scheduled_end_time']?.toString();
+        final timeLeft = rawEnd != null
+            ? _formatRemainingDuration(DateTime.parse(rawEnd).toLocal(), now)
+            : 'Active';
+
+        tracked.add(TrackedVehicleMapItem(
+          rentalId: rId,
+          vehicleId: vId,
+          shortCode: shortCode,
+          vehicleTitle: vehicleTitle,
+          customerName: customerName,
+          lat: lat,
+          lng: lng,
+          distanceMeters: dist,
+          isOutsideGeofence: isOutside,
+          timeLeftLabel: timeLeft,
+        ));
+      }
+
+      // Show outside vehicles first in the status list
+      tracked.sort((a, b) {
+        if (a.isOutsideGeofence != b.isOutsideGeofence) {
+          return a.isOutsideGeofence ? -1 : 1;
+        }
+        return a.shortCode.compareTo(b.shortCode);
+      });
+
+      return OwnerLiveMapData(
+        parkLat: _parkCenterLat,
+        parkLng: _parkCenterLng,
+        geofenceRadiusMeters: _parkGeofenceRadiusMeters,
+        trackedVehicles: tracked,
+        untrackedWalkIns: untracked,
+      );
+    } catch (e) {
+      if (AppConfig.uiPreviewMode) {
+        debugPrint('Preview mode: using sample live map data. $e');
+        return _sampleLiveMapData;
+      }
+      rethrow;
+    }
+  }
+
+  /// Updates [vehicleId] GPS coordinates in `vehicles` and logs a geofence alert if outside.
+  static Future<void> setVehicleGeofenceDemoPosition({
+    required TrackedVehicleMapItem item,
+    required bool placeOutside,
+  }) async {
+    final targetLat =
+        placeOutside ? _parkCenterLat + 0.0052 : _parkCenterLat + 0.0006;
+    final targetLng =
+        placeOutside ? _parkCenterLng + 0.0050 : _parkCenterLng - 0.0005;
+
+    await supabase.from('vehicles').update({
+      'lat': targetLat,
+      'lng': targetLng,
+    }).eq('id', item.vehicleId);
+
+    if (placeOutside) {
+      try {
+        await supabase.from('alerts').insert({
+          'vehicle_id': item.vehicleId,
+          'rental_id': item.rentalId,
+          'type': 'geofence',
+          'title': '${item.vehicleTitle} left Kulai Park',
+          'message':
+              'Tracked vehicle crossed the 500m Kulai Park geofence boundary.',
+        });
+      } catch (e) {
+        debugPrint('Insert geofence alert skipped: $e');
+      }
+    }
+  }
+
+  static String _shortVehicleCode(String vehicleId) {
+    final clean = vehicleId.trim();
+    if (clean.isEmpty) return 'VH';
+    return clean.replaceAll('-', '');
+  }
+
+  static String _formatRemainingDuration(DateTime end, DateTime now) {
+    final diff = end.difference(now);
+    if (diff.isNegative) {
+      final overdueMins = diff.abs().inMinutes;
+      return overdueMins <= 1 ? 'Overdue 1 min' : 'Overdue $overdueMins mins';
+    }
+    final hours = diff.inHours;
+    final mins = (diff.inMinutes % 60).toString().padLeft(2, '0');
+    return '$hours:$mins left';
+  }
+
+  static OwnerLiveMapData get _sampleLiveMapData => const OwnerLiveMapData(
+        parkLat: _parkCenterLat,
+        parkLng: _parkCenterLng,
+        geofenceRadiusMeters: _parkGeofenceRadiusMeters,
+        trackedVehicles: [
+          TrackedVehicleMapItem(
+            rentalId: 'sample-1',
+            vehicleId: 'SC-02',
+            shortCode: 'SC02',
+            vehicleTitle: 'Scooter SC-02',
+            customerName: 'mei_ling',
+            lat: 1.6430,
+            lng: 103.6265,
+            distanceMeters: 802,
+            isOutsideGeofence: true,
+            timeLeftLabel: '0:25 left',
+          ),
+          TrackedVehicleMapItem(
+            rentalId: 'sample-2',
+            vehicleId: 'BK-01',
+            shortCode: 'BK01',
+            vehicleTitle: 'Bicycle BK-01',
+            customerName: 'ahmad_rides',
+            lat: 1.6384,
+            lng: 103.6210,
+            distanceMeters: 87,
+            isOutsideGeofence: false,
+            timeLeftLabel: '1:42 left',
+          ),
+        ],
+        untrackedWalkIns: ['BK04'],
+      );
+
   // ---------- O11 Payments & Cash Recording (ADP-134) ----------
 
   static Future<OwnerPaymentsData> fetchPaymentsData() async {
@@ -512,7 +768,6 @@ class OwnerApi {
         }
       }
 
-      // Also include open/recent rentals for counter confirmation & cash recording
       final rentalRows = await supabase
           .from('rentals')
           .select('*, vehicles(id, type), users(username, full_name)')
@@ -571,7 +826,6 @@ class OwnerApi {
     }
   }
 
-  /// Marks a failed auto-charge payment as collected via [method].
   static Future<void> collectFailedPayment({
     required String paymentId,
     required String method,
@@ -594,7 +848,6 @@ class OwnerApi {
     }
   }
 
-  /// Confirms a pending counter or extension payment.
   static Future<void> confirmPendingPaymentItem({
     String? paymentId,
     required String rentalId,
@@ -625,7 +878,6 @@ class OwnerApi {
     }
   }
 
-  /// Records a manual cash payment for [rentalId] in `payments`.
   static Future<void> recordCashPayment({
     required String rentalId,
     required String rentalStatus,
@@ -747,7 +999,6 @@ class OwnerApi {
           .eq('is_active', true)
           .order('id');
 
-      // 1. Find the latest owner-logged service timestamp per vehicle
       final Map<String, DateTime> lastServiceAt = {};
       try {
         final serviceRows = await supabase
@@ -773,7 +1024,6 @@ class OwnerApi {
         debugPrint('AI maintenance service logs read fallback: $e');
       }
 
-      // 2. Count rentals only after the vehicle's last service
       final rentalRows = await supabase.from('rentals').select(
           'id, vehicle_id, status, blocks_booked, scheduled_start_time');
 
@@ -802,7 +1052,6 @@ class OwnerApi {
             (totalMinutes[vId] ?? 0) + (blocks * OwnerRental.blockMinutes);
       }
 
-      // 3. Count condition issues only after the vehicle's last service
       final Map<String, int> issueCounts = {};
       final Map<String, String> latestIssueNote = {};
       try {
@@ -832,7 +1081,6 @@ class OwnerApi {
         debugPrint('AI maintenance condition checks fallback: $e');
       }
 
-      // 4. Existing prediction rows (preserve manual inspected state)
       final Map<String, Map<String, dynamic>> existingPreds = {};
       try {
         final predRows =
