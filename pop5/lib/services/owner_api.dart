@@ -341,6 +341,33 @@ class OwnerApi {
           .eq('is_active', true)
           .order('id');
 
+      // 1. Find the latest owner-logged service timestamp per vehicle
+      final Map<String, DateTime> lastServiceAt = {};
+      try {
+        final serviceRows = await supabase
+            .from('maintenance_logs')
+            .select(
+                'vehicle_id, rental_id, log_type, status, resolved_at, created_at')
+            .eq('status', 'resolved');
+        for (final row in serviceRows) {
+          final vId = (row['vehicle_id'] ?? '').toString();
+          final rentalId = row['rental_id']?.toString();
+          if (vId.isEmpty || (rentalId != null && rentalId.isNotEmpty))
+            continue;
+
+          final rawTs = (row['resolved_at'] ?? row['created_at'])?.toString();
+          if (rawTs == null) continue;
+          final dt = DateTime.parse(rawTs).toLocal();
+          final prev = lastServiceAt[vId];
+          if (prev == null || dt.isAfter(prev)) {
+            lastServiceAt[vId] = dt;
+          }
+        }
+      } catch (e) {
+        debugPrint('AI maintenance service logs read fallback: $e');
+      }
+
+      // 2. Count rentals only after the vehicle's last service
       final rentalRows = await supabase.from('rentals').select(
           'id, vehicle_id, status, blocks_booked, scheduled_start_time');
 
@@ -355,23 +382,40 @@ class OwnerApi {
         if (vId.isEmpty || status == 'cancelled') continue;
 
         if (rId.isNotEmpty) rentalToVehicle[rId] = vId;
+
+        final lastService = lastServiceAt[vId];
+        final rawStart = r['scheduled_start_time']?.toString();
+        if (lastService != null && rawStart != null) {
+          final startDt = DateTime.parse(rawStart).toLocal();
+          if (!startDt.isAfter(lastService)) continue;
+        }
+
         rentalCounts[vId] = (rentalCounts[vId] ?? 0) + 1;
         final blocks = (r['blocks_booked'] as num?)?.toInt() ?? 1;
         totalMinutes[vId] =
             (totalMinutes[vId] ?? 0) + (blocks * OwnerRental.blockMinutes);
       }
 
+      // 3. Count condition issues only after the vehicle's last service
       final Map<String, int> issueCounts = {};
       final Map<String, String> latestIssueNote = {};
       try {
         final checkRows = await supabase
             .from('vehicle_condition_checks')
-            .select('rental_id, condition, notes, stage')
+            .select('rental_id, condition, notes, stage, recorded_at')
             .neq('condition', 'Good');
         for (final c in checkRows) {
           final rId = (c['rental_id'] ?? '').toString();
           final vId = rentalToVehicle[rId];
           if (vId == null || vId.isEmpty) continue;
+
+          final lastService = lastServiceAt[vId];
+          final rawRec = c['recorded_at']?.toString();
+          if (lastService != null && rawRec != null) {
+            final recDt = DateTime.parse(rawRec).toLocal();
+            if (!recDt.isAfter(lastService)) continue;
+          }
+
           issueCounts[vId] = (issueCounts[vId] ?? 0) + 1;
           final note = (c['notes'] ?? c['condition'] ?? '').toString().trim();
           if (note.isNotEmpty && !latestIssueNote.containsKey(vId)) {
@@ -382,6 +426,7 @@ class OwnerApi {
         debugPrint('AI maintenance condition checks fallback: $e');
       }
 
+      // 4. Existing prediction rows (preserve manual inspected state)
       final Map<String, Map<String, dynamic>> existingPreds = {};
       try {
         final predRows =
@@ -410,6 +455,7 @@ class OwnerApi {
         final mins = totalMinutes[vId] ?? 0;
         final hours = mins / 60.0;
         final issues = issueCounts[vId] ?? 0;
+        final lastService = lastServiceAt[vId];
 
         final existing = existingPreds[vId];
         final predStatus = (existing?['status'] ?? '').toString().toLowerCase();
@@ -452,9 +498,13 @@ class OwnerApi {
               : '$issues ${issues == 1 ? 'issue' : 'issues'} reported');
         }
         if (parts.isEmpty) {
-          parts.add(isInspected
-              ? 'Recently inspected · low usage'
-              : 'Low usage · good condition');
+          if (lastService != null) {
+            parts.add('Recently serviced · low usage');
+          } else if (isInspected) {
+            parts.add('Recently inspected · low usage');
+          } else {
+            parts.add('Low usage · good condition');
+          }
         }
 
         items.add(MaintenancePriorityItem(
@@ -760,7 +810,13 @@ class OwnerApi {
     required String workDone,
     DateTime? serviceDate,
   }) async {
-    final dt = serviceDate ?? DateTime.now();
+    final now = DateTime.now();
+    final base = serviceDate ?? now;
+    final dt = (base.year == now.year &&
+            base.month == now.month &&
+            base.day == now.day)
+        ? now
+        : DateTime(base.year, base.month, base.day, 23, 59, 59);
     final iso = dt.toUtc().toIso8601String();
     final uid = supabase.auth.currentUser?.id;
 
