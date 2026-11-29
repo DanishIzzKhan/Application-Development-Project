@@ -116,6 +116,47 @@ class MaintenancePriorityItem {
   }
 }
 
+/// Customer-reported issue item for O13 Service History (ADP-136).
+class CustomerReportItem {
+  final String title;
+  final String subtitle;
+
+  const CustomerReportItem({
+    required this.title,
+    required this.subtitle,
+  });
+}
+
+/// Completed service log item for O13 Service History (ADP-136).
+class ServiceLogItem {
+  final String id;
+  final String workDone;
+  final String dateLabel;
+
+  const ServiceLogItem({
+    required this.id,
+    required this.workDone,
+    required this.dateLabel,
+  });
+}
+
+/// Aggregated service and repair data for O13 Service History (ADP-136).
+class VehicleServiceData {
+  final String? vehicleId;
+  final String vehicleTitle;
+  final bool isUnderRepair;
+  final List<CustomerReportItem> customerReports;
+  final List<ServiceLogItem> serviceHistory;
+
+  const VehicleServiceData({
+    required this.vehicleId,
+    required this.vehicleTitle,
+    required this.isUnderRepair,
+    required this.customerReports,
+    required this.serviceHistory,
+  });
+}
+
 /// Owner-side calls to Supabase (rentals, counter payment, start, returned).
 /// The database functions check that the signed-in user has role 'owner'.
 class OwnerApi {
@@ -290,9 +331,6 @@ class OwnerApi {
 
   // ---------- O12 AI Maintenance Priority (ADP-135) ----------
 
-  /// Evaluates fleet maintenance risk from rental usage, condition issues, and
-  /// vehicle status, syncs predictions to `maintenance_predictions`, and
-  /// returns vehicles ranked highest-risk first.
   static Future<List<MaintenancePriorityItem>> fetchAiMaintenancePriorities({
     bool syncPredictions = true,
   }) async {
@@ -323,7 +361,6 @@ class OwnerApi {
             (totalMinutes[vId] ?? 0) + (blocks * OwnerRental.blockMinutes);
       }
 
-      // Reported non-Good condition checks mapped to vehicle_id
       final Map<String, int> issueCounts = {};
       final Map<String, String> latestIssueNote = {};
       try {
@@ -345,7 +382,6 @@ class OwnerApi {
         debugPrint('AI maintenance condition checks fallback: $e');
       }
 
-      // Existing prediction rows (to preserve inspected state)
       final Map<String, Map<String, dynamic>> existingPreds = {};
       try {
         final predRows =
@@ -380,27 +416,27 @@ class OwnerApi {
         final isInspected =
             predStatus == 'inspected' || predStatus == 'resolved';
 
-        // Weighted AI risk score (0.12 - 0.96)
         double score = 0.14 +
             (rentals * 0.045) +
             (hours * 0.03) +
             (issues * 0.32) +
             (isUnderRepair ? 0.25 : 0.0);
-        if (isInspected && issues == 0 && !isUnderRepair) {
-          score = (score * 0.55).clamp(0.12, 0.48);
+        if (isInspected && !isUnderRepair) {
+          score = (score * 0.45).clamp(0.12, 0.45);
         }
         score = score.clamp(0.12, 0.96);
 
         final String priority;
-        if (score >= 0.65 || isUnderRepair || issues >= 2) {
+        if (score >= 0.65 || isUnderRepair || (issues >= 2 && !isInspected)) {
           priority = 'HIGH';
-        } else if (score >= 0.35 || issues == 1 || rentals >= 4) {
+        } else if (score >= 0.35 ||
+            (issues == 1 && !isInspected) ||
+            rentals >= 4) {
           priority = 'MEDIUM';
         } else {
           priority = 'LOW';
         }
 
-        // Human-readable usage & issue summary
         final List<String> parts = [];
         if (rentals > 0) {
           final hrsText = hours >= 1
@@ -432,7 +468,6 @@ class OwnerApi {
         ));
       }
 
-      // Sort highest risk first
       items.sort((a, b) => b.riskScore.compareTo(a.riskScore));
 
       if (syncPredictions && items.isNotEmpty) {
@@ -484,28 +519,10 @@ class OwnerApi {
     }
   }
 
-  /// Marks a vehicle as under repair in `vehicles` and updates prediction state.
   static Future<void> markVehicleUnderRepair(String vehicleId) async {
-    try {
-      await supabase
-          .from('vehicles')
-          .update({'status': 'Under repair'}).eq('id', vehicleId);
-    } catch (_) {
-      await supabase
-          .from('vehicles')
-          .update({'status': 'Maintenance'}).eq('id', vehicleId);
-    }
-
-    try {
-      await supabase
-          .from('maintenance_predictions')
-          .update({'status': 'in_progress'}).eq('vehicle_id', vehicleId);
-    } catch (e) {
-      debugPrint('Update prediction under repair skipped: $e');
-    }
+    await setVehicleUnderRepair(vehicleId, true);
   }
 
-  /// Marks or unmarks a vehicle as inspected in `maintenance_predictions`.
   static Future<void> toggleVehicleInspected(
     String vehicleId,
     bool inspected,
@@ -563,6 +580,229 @@ class OwnerApi {
         ),
       ];
 
+  // ---------- O13 Service History & Repair Status (ADP-136) ----------
+
+  /// Loads live repair status, customer-reported issues, and completed service
+  /// logs from `vehicles` and `maintenance_logs`.
+  static Future<VehicleServiceData> fetchVehicleServiceData({
+    String? vehicleId,
+    required String vehicleName,
+    bool fallbackUnderRepair = false,
+  }) async {
+    try {
+      String? resolvedId = vehicleId;
+      String resolvedTitle = vehicleName;
+      bool isUnderRepair = fallbackUnderRepair;
+
+      // 1. Resolve vehicle row (by ID or by matching title)
+      final vehicleRows =
+          await supabase.from('vehicles').select('id, type, status');
+      Map<String, dynamic>? matchedVehicle;
+      for (final row in vehicleRows) {
+        final vMap = Map<String, dynamic>.from(row as Map);
+        final id = (vMap['id'] ?? '').toString();
+        final title = _vehicleTitle(vMap);
+        if (resolvedId != null && resolvedId.isNotEmpty) {
+          if (id.toLowerCase() == resolvedId.toLowerCase()) {
+            matchedVehicle = vMap;
+            break;
+          }
+        } else if (title.toLowerCase() == vehicleName.toLowerCase() ||
+            vehicleName.toLowerCase().contains(id.toLowerCase())) {
+          matchedVehicle = vMap;
+          break;
+        }
+      }
+
+      if (matchedVehicle != null) {
+        resolvedId = (matchedVehicle['id'] ?? '').toString();
+        resolvedTitle = _vehicleTitle(matchedVehicle);
+        final st = (matchedVehicle['status'] ?? '').toString();
+        isUnderRepair = st == 'Under repair' || st == 'Maintenance';
+      }
+
+      if (resolvedId == null || resolvedId.isEmpty) {
+        return VehicleServiceData(
+          vehicleId: null,
+          vehicleTitle: resolvedTitle,
+          isUnderRepair: isUnderRepair,
+          customerReports: const [],
+          serviceHistory: const [],
+        );
+      }
+
+      // 2. Query maintenance_logs for this vehicle
+      final logRows = await supabase
+          .from('maintenance_logs')
+          .select(
+              'id, vehicle_id, rental_id, log_type, issue_description, status, created_at, resolved_at, rentals(walk_in_name, is_walk_in, users(username, full_name))')
+          .eq('vehicle_id', resolvedId)
+          .order('created_at', ascending: false);
+
+      final List<CustomerReportItem> reports = [];
+      final List<ServiceLogItem> history = [];
+
+      for (final raw in logRows) {
+        final row = Map<String, dynamic>.from(raw as Map);
+        final id = (row['id'] ?? '').toString();
+        final rentalId = row['rental_id']?.toString();
+        final desc = (row['issue_description'] ?? '').toString().trim();
+        final status = (row['status'] ?? '').toString().toLowerCase();
+
+        final rawCreated = row['created_at']?.toString();
+        final createdDt = rawCreated != null
+            ? DateTime.parse(rawCreated).toLocal()
+            : DateTime.now();
+
+        final rawResolved = row['resolved_at']?.toString();
+        final resolvedDt = rawResolved != null
+            ? DateTime.parse(rawResolved).toLocal()
+            : createdDt;
+
+        if (rentalId != null && rentalId.isNotEmpty) {
+          final cleanTitle = desc.replaceFirst(
+            RegExp(r'^Found at return\s*\([^)]*\):\s*', caseSensitive: false),
+            '',
+          );
+          final rentalMap = row['rentals'] as Map?;
+          final userMap = rentalMap?['users'] as Map?;
+          final isWalkIn = rentalMap?['is_walk_in'] == true;
+          final who = isWalkIn
+              ? (rentalMap?['walk_in_name']?.toString() ?? 'walk-in')
+              : (userMap?['username']?.toString() ??
+                  userMap?['full_name']?.toString() ??
+                  'customer');
+
+          reports.add(CustomerReportItem(
+            title: cleanTitle.isNotEmpty ? cleanTitle : desc,
+            subtitle: '${formatDate(createdDt)} · after rental by $who',
+          ));
+        } else if (status == 'resolved' || rawResolved != null) {
+          history.add(ServiceLogItem(
+            id: id,
+            workDone: desc.isNotEmpty ? desc : 'General maintenance',
+            dateLabel: formatDate(resolvedDt),
+          ));
+        }
+      }
+
+      return VehicleServiceData(
+        vehicleId: resolvedId,
+        vehicleTitle: resolvedTitle,
+        isUnderRepair: isUnderRepair,
+        customerReports: reports,
+        serviceHistory: history,
+      );
+    } catch (e) {
+      if (AppConfig.uiPreviewMode) {
+        debugPrint('Preview mode: using sample service history. $e');
+        return VehicleServiceData(
+          vehicleId: vehicleId ?? 'BK-03',
+          vehicleTitle: vehicleName,
+          isUnderRepair: fallbackUnderRepair,
+          customerReports: const [
+            CustomerReportItem(
+              title: 'Brakes feel loose',
+              subtitle: '10 Nov 2026 · after rental by ahmad_rides',
+            ),
+          ],
+          serviceHistory: const [
+            ServiceLogItem(
+              id: 'sample-1',
+              workDone: 'Replaced tyre',
+              dateLabel: '28 Oct 2026',
+            ),
+            ServiceLogItem(
+              id: 'sample-2',
+              workDone: 'General check',
+              dateLabel: '14 Oct 2026',
+            ),
+          ],
+        );
+      }
+      rethrow;
+    }
+  }
+
+  /// Toggles `vehicles.status` between `'Under repair'` and `'Available'`.
+  static Future<void> setVehicleUnderRepair(
+    String vehicleId,
+    bool underRepair,
+  ) async {
+    final targetStatus = underRepair ? 'Under repair' : 'Available';
+    try {
+      await supabase
+          .from('vehicles')
+          .update({'status': targetStatus}).eq('id', vehicleId);
+    } catch (_) {
+      if (underRepair) {
+        await supabase
+            .from('vehicles')
+            .update({'status': 'Maintenance'}).eq('id', vehicleId);
+      } else {
+        rethrow;
+      }
+    }
+
+    try {
+      await supabase.from('maintenance_predictions').update({
+        'status': underRepair ? 'in_progress' : 'resolved',
+      }).eq('vehicle_id', vehicleId);
+    } catch (e) {
+      debugPrint('Update prediction status skipped: $e');
+    }
+  }
+
+  /// Inserts a completed service record into `maintenance_logs` and resolves
+  /// any pending maintenance items for [vehicleId].
+  static Future<ServiceLogItem> addMaintenanceRecord({
+    required String vehicleId,
+    required String workDone,
+    DateTime? serviceDate,
+  }) async {
+    final dt = serviceDate ?? DateTime.now();
+    final iso = dt.toUtc().toIso8601String();
+    final uid = supabase.auth.currentUser?.id;
+
+    final inserted = await supabase
+        .from('maintenance_logs')
+        .insert({
+          'vehicle_id': vehicleId,
+          if (uid != null) 'reported_by': uid,
+          'log_type': 'service',
+          'issue_description': workDone,
+          'status': 'resolved',
+          'created_at': iso,
+          'resolved_at': iso,
+        })
+        .select('id')
+        .single();
+
+    try {
+      await supabase
+          .from('maintenance_logs')
+          .update({'status': 'resolved', 'resolved_at': iso})
+          .eq('vehicle_id', vehicleId)
+          .eq('status', 'pending');
+    } catch (e) {
+      debugPrint('Resolve pending maintenance_logs skipped: $e');
+    }
+
+    try {
+      await supabase
+          .from('maintenance_predictions')
+          .update({'status': 'resolved'}).eq('vehicle_id', vehicleId);
+    } catch (e) {
+      debugPrint('Resolve maintenance_predictions skipped: $e');
+    }
+
+    return ServiceLogItem(
+      id: (inserted['id'] ?? '').toString(),
+      workDone: workDone,
+      dateLabel: formatDate(dt),
+    );
+  }
+
   // ---------- O14 Reports & Revenue Analytics (ADP-137) ----------
 
   static Future<OwnerReportsData> fetchReportsData({
@@ -582,7 +822,6 @@ class OwnerApi {
       final bucketTotals = List<double>.filled(bucketCount, 0.0);
       double totalRevenue = 0.0;
 
-      // 1. Fetch completed payments in range
       final paymentRows = await supabase
           .from('payments')
           .select('amount, status, created_at')
@@ -617,7 +856,6 @@ class OwnerApi {
       }
       final barHeights = _normalizeBarHeights(bucketTotals);
 
-      // 2. Fetch non-cancelled rentals in range
       final rentalRows = await supabase
           .from('rentals')
           .select(
@@ -653,7 +891,6 @@ class OwnerApi {
         }
       }
 
-      // Top 3 busiest 2-hour windows
       final sortedSlots = slotCounts.entries.toList()
         ..sort((a, b) => b.value.compareTo(a.value));
       final topSlots = sortedSlots.take(3).toList();
@@ -669,7 +906,6 @@ class OwnerApi {
         );
       }).toList();
 
-      // Top 3 most-used vehicles
       final sortedVehicles = vehicleCounts.values.toList()
         ..sort((a, b) => b.count.compareTo(a.count));
       final mostUsedVehicles = sortedVehicles
@@ -742,8 +978,6 @@ class OwnerApi {
 
   // ---------- O3 Rentals ----------
 
-  /// Bookings the owner still has to handle: waiting for payment, ready for
-  /// handover, and active. Oldest start time first.
   static Future<List<OwnerRental>> fetchOpenRentals() async {
     final rows = await supabase.from('rentals').select(_rentalSelect).inFilter(
         'status', [
@@ -759,7 +993,6 @@ class OwnerApi {
     ];
   }
 
-  /// One booking, freshly loaded (e.g. when Start rental opens).
   static Future<OwnerRental> fetchRental(String rentalId) async {
     final row = await supabase
         .from('rentals')
@@ -770,8 +1003,6 @@ class OwnerApi {
     return OwnerRental.fromMap(row, upfront: upfront[rentalId]);
   }
 
-  /// The completed upfront payment of each booking: {rental id: payment}.
-  /// Read separately so a missing payment never hides a booking.
   static Future _upfrontPayments(List<String> rentalIds) async {
     if (rentalIds.isEmpty) return {};
     final rows = await supabase
@@ -785,11 +1016,9 @@ class OwnerApi {
 
   // ---------- O3b Scan booking ----------
 
-  /// Finds a booking from a scanned QR (qr_token, 64 hex characters) or a typed
-  /// booking code (8 hex characters). Returns {id, status} or null.
   static Future findRental(String value) async {
     final v = value.trim();
-    if (!_hex.hasMatch(v)) return null; // not one of our codes
+    if (!_hex.hasMatch(v)) return null;
     final rows = await supabase
         .from('rentals')
         .select('id, status')
@@ -800,13 +1029,11 @@ class OwnerApi {
 
   // ---------- O5 Start rental ----------
 
-  /// [method] is 'Cash', 'TnG' or 'Bank QR'. Moves pending_payment -> ready.
   static Future<void> confirmPayment(String rentalId, String method) async {
     await supabase.rpc('owner_confirm_payment',
         params: {'p_rental_id': rentalId, 'p_method': method});
   }
 
-  /// [condition] is 'Good', 'Minor issue' or 'Damaged'. Moves ready -> active.
   static Future<void> startRental(String rentalId, String condition) async {
     await supabase.rpc('owner_start_rental',
         params: {'p_rental_id': rentalId, 'p_condition': condition});
@@ -814,7 +1041,6 @@ class OwnerApi {
 
   // ---------- O3 "Returned" ----------
 
-  /// Saves the return time now and stops late auto-charging.
   static Future<void> markReturned(String rentalId) async {
     await supabase
         .rpc('owner_mark_returned', params: {'p_rental_id': rentalId});
@@ -822,7 +1048,6 @@ class OwnerApi {
 
   // ---------- O4 Walk-in ----------
 
-  /// Vehicles the owner can hand to a walk-in right now.
   static Future<List<Vehicle>> fetchAvailableVehicles() async {
     final rows = await supabase
         .from('vehicles')
@@ -833,17 +1058,12 @@ class OwnerApi {
     return [for (final m in rows) Vehicle.fromMap(m)];
   }
 
-  /// Creates a walk-in booking starting now and returns it ready to start:
-  ///   1. rentals row (is_walk_in, name, phone, not tracked on the map);
-  ///      the database trigger sets the price, end time and booking code
-  ///   2. optional IC photos -> ic-documents/walk-in/<rental id>/
-  ///   3. counter payment -> owner_confirm_payment (status -> ready)
   static Future<OwnerRental> createWalkIn({
     required String name,
     required String phone,
     required Vehicle vehicle,
     required int minutes,
-    required String method, // 'Cash' | 'TnG' | 'Bank QR'
+    required String method,
     Uint8List? icFront,
     Uint8List? icBack,
   }) async {
@@ -862,7 +1082,6 @@ class OwnerApi {
         .single();
     final id = row['id'] as String;
 
-    // IC photos are optional; only the owner may write to walk-in/.
     final paths = <String, String>{};
     final bucket = supabase.storage.from('ic-documents');
     for (final (side, bytes) in [('front', icFront), ('back', icBack)]) {
@@ -883,9 +1102,6 @@ class OwnerApi {
 
   // ---------- O3c Customer details ----------
 
-  /// The customer of [r]: app customers from `users`, walk-ins from the
-  /// name / phone on the booking. History = their finished rentals, newest
-  /// first, marked LATE (past the free minutes) or ISSUE (not returned Good).
   static Future<CustomerProfile> fetchCustomer(OwnerRental r) async {
     if (r.isWalkIn) {
       final phone = r.walkInPhone ?? '';
@@ -938,7 +1154,6 @@ class OwnerApi {
     final typedRows = [
       for (final r in rows) Map<String, dynamic>.from(r as Map),
     ];
-    // Rentals where the vehicle came back with a problem.
     final checks = await supabase
         .from('vehicle_condition_checks')
         .select('rental_id, condition, notes')
@@ -984,9 +1199,6 @@ class OwnerApi {
 
   // ---------- O6 End rental ----------
 
-  /// Uploads the photo of an issue found at return to the report-photos
-  /// bucket, in the owner's own folder (same rule as customer reports).
-  /// Returns the storage path saved with the condition check.
   static Future<String> uploadIssuePhoto(
       String rentalId, Uint8List bytes) async {
     final uid = supabase.auth.currentUser!.id;
@@ -996,10 +1208,6 @@ class OwnerApi {
     return path;
   }
 
-  /// Ends the rental with owner_end_rental: return time, condition (+ issue),
-  /// waiver and, for late blocks not auto-charged, the counter payment
-  /// [method] ('Cash' | 'TnG' | 'Bank QR' | 'Card'). Rental -> completed,
-  /// vehicle -> Available (Maintenance if damaged).
   static Future<void> endRental(
     String rentalId, {
     required DateTime returnTime,
@@ -1022,8 +1230,6 @@ class OwnerApi {
 
   // ---------- IC photos ----------
 
-  /// Records that the owner opened an IC (ic_access_log), then downloads
-  /// the photos from the private bucket. Nothing is shown if logging fails.
   static Future<({Uint8List? front, Uint8List? back})> openIc(
       OwnerRental r) async {
     await supabase.from('ic_access_log').insert({
@@ -1036,7 +1242,6 @@ class OwnerApi {
     );
   }
 
-  /// Downloads an IC photo from the private bucket (owners may read all).
   static Future<Uint8List?> downloadIc(Object? path) async {
     if (path == null) return null;
     return supabase.storage.from('ic-documents').download(path as String);
