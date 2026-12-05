@@ -47,7 +47,7 @@ enum VehicleSort { lowestPrice, name }
 
 /// State of the C4 filter panel. Defaults match the wireframe.
 class VehicleFilter {
-  final String? type; // null = All, else 'Bicycle' / 'Scooter'
+  final String? type; // null = All, else any vehicles.type value
   final bool availableOnly;
   final VehicleSort sort;
 
@@ -57,11 +57,7 @@ class VehicleFilter {
     this.sort = VehicleSort.lowestPrice,
   });
 
-  String get typeLabel => switch (type) {
-        'Bicycle' => 'Bicycles',
-        'Scooter' => 'Scooters',
-        _ => 'All types',
-      };
+  String get typeLabel => type == null ? 'All types' : vehicleTypePlural(type!);
 
   VehicleFilter copyWith({
     String? type,
@@ -75,3 +71,6 @@ class VehicleFilter {
         sort: sort ?? this.sort,
       );
 }
+
+/// "Bicycle" -> "Bicycles", "Bubble Stick" -> "Bubble Sticks".
+String vehicleTypePlural(String t) => t.endsWith('s') ? t : '${t}s';
