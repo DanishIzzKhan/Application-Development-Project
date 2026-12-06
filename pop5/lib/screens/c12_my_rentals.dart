@@ -3,8 +3,10 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../services/api.dart';
+import '../services/customer_api.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import '../widgets/nav_icon.dart';
 import 'c3_vehicles.dart';
 import 'c8_receipt.dart';
 import 'c9_active_rental.dart';
@@ -68,7 +70,9 @@ class _MyRentalsScreenState extends State<MyRentalsScreen> {
             status == 'checked_in' ||
             status == 'active') {
           currentList.add(item);
-        } else if (status == 'completed') {
+        } else if (status == 'completed' ||
+            status == 'cancelled' ||
+            status == 'expired') {
           pastList.add(item);
         }
       }
@@ -150,6 +154,59 @@ class _MyRentalsScreenState extends State<MyRentalsScreen> {
     await Navigator.of(context).push(
       MaterialPageRoute(builder: (_) => ActiveRentalScreen(bookingId: id)),
     );
+    if (mounted) _load();
+  }
+
+  /// Booking reference shown to the customer (rentals.booking_code).
+  String _reference(Map<String, dynamic> b) {
+    final code = (b['booking_code'] ?? '').toString().toUpperCase();
+    return code.isEmpty ? b['id'].toString() : code;
+  }
+
+  /// Cancel a booking that has not started (pending payment, or paid and waiting).
+  Future<void> _cancel(Map<String, dynamic> b) async {
+    final id = b['id'].toString();
+    final paid = b['status'] == 'ready';
+    final total = ((b['total_amount'] ?? 0) as num).toStringAsFixed(2);
+    final sure = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Cancel this booking?',
+            style: inter(18, weight: FontWeight.w700)),
+        content: Text(
+          paid
+              ? 'You already paid RM $total. The booking will be cancelled and the shop will be told to refund you.'
+              : 'The booking will be cancelled and the vehicle released.',
+          style: inter(14, color: AppColors.text2),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: Text('Keep booking',
+                style: inter(14, color: AppColors.text2)),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: Text('Cancel booking',
+                style: inter(14, weight: FontWeight.w700)),
+          ),
+        ],
+      ),
+    );
+    if (sure != true || !mounted) return;
+    try {
+      final refund = await CustomerApi.cancelBooking(id);
+      if (!mounted) return;
+      showToast(
+          context,
+          refund > 0
+              ? 'Booking cancelled. The shop will refund RM ${refund.toStringAsFixed(2)}.'
+              : 'Booking cancelled.');
+    } on PostgrestException catch (e) {
+      if (mounted) showToast(context, e.message);
+    } catch (e) {
+      if (mounted) showToast(context, 'Could not cancel: $e');
+    }
     if (mounted) _load();
   }
 
@@ -243,6 +300,10 @@ class _MyRentalsScreenState extends State<MyRentalsScreen> {
                                       : 'Open',
                               filled: !(isPending || isReady),
                               onPressed: () => _openCurrent(b),
+                              reference: _reference(b),
+                              onCancel: (isPending || isReady)
+                                  ? () => _cancel(b)
+                                  : null,
                             );
                           }).toList(),
                         ),
@@ -265,9 +326,12 @@ class _MyRentalsScreenState extends State<MyRentalsScreen> {
                             return _rentalRow(
                               icon: Icons.pedal_bike,
                               title: vehicleName,
-                              subtitle:
-                                  '$dateStr · ${_durationLabel(mins)} · RM $total',
-                              buttonLabel: 'Receipt',
+                              subtitle: b['status'] == 'completed'
+                                  ? '$dateStr · ${_durationLabel(mins)} · RM $total'
+                                  : '${b['status'] == 'cancelled' ? 'Cancelled' : 'Expired'} · $dateStr',
+                              reference: _reference(b),
+                              buttonLabel:
+                                  b['status'] == 'completed' ? 'Receipt' : null,
                               filled: false,
                               onPressed: () => _openReceipt(b['id'].toString()),
                             );
@@ -324,9 +388,11 @@ class _MyRentalsScreenState extends State<MyRentalsScreen> {
     required IconData icon,
     required String title,
     required String subtitle,
-    required String buttonLabel,
-    required bool filled,
     required VoidCallback onPressed,
+    String? buttonLabel, // null = no button (cancelled / expired)
+    bool filled = false,
+    String? reference,
+    VoidCallback? onCancel,
   }) {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
@@ -344,40 +410,63 @@ class _MyRentalsScreenState extends State<MyRentalsScreen> {
                     style: inter(12, color: AppColors.text2),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis),
+                if (reference != null) ...[
+                  const SizedBox(height: 2),
+                  Text('Ref: $reference',
+                      style: inter(12, color: AppColors.hint),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis),
+                ],
+                if (onCancel != null) ...[
+                  const SizedBox(height: 6),
+                  GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: onCancel,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 2),
+                      child: Text('Cancel booking',
+                          style: inter(12, weight: FontWeight.w600)
+                              .copyWith(decoration: TextDecoration.underline)),
+                    ),
+                  ),
+                ],
               ],
             ),
           ),
-          const SizedBox(width: 10),
-          SizedBox(
-            height: 36,
-            child: filled
-                ? FilledButton(
-                    onPressed: onPressed,
-                    style: FilledButton.styleFrom(
-                      backgroundColor: AppColors.dark,
-                      padding: const EdgeInsets.symmetric(horizontal: 16),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(8),
+          if (buttonLabel != null) ...[
+            const SizedBox(width: 10),
+            SizedBox(
+              height: 36,
+              child: filled
+                  ? FilledButton(
+                      onPressed: onPressed,
+                      style: FilledButton.styleFrom(
+                        backgroundColor: AppColors.dark,
+                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(8),
+                        ),
                       ),
-                    ),
-                    child: Text(buttonLabel,
-                        style: inter(13,
-                            weight: FontWeight.w600, color: Colors.white)),
-                  )
-                : OutlinedButton(
-                    onPressed: onPressed,
-                    style: OutlinedButton.styleFrom(
-                      side: const BorderSide(color: AppColors.dark, width: 1.5),
-                      padding: const EdgeInsets.symmetric(horizontal: 14),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(8),
+                      child: Text(buttonLabel,
+                          style: inter(13,
+                              weight: FontWeight.w600, color: Colors.white)),
+                    )
+                  : OutlinedButton(
+                      onPressed: onPressed,
+                      style: OutlinedButton.styleFrom(
+                        side: const BorderSide(
+                            color: AppColors.dark, width: 1.5),
+                        padding: const EdgeInsets.symmetric(horizontal: 14),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(8),
+                        ),
                       ),
+                      child: Text(buttonLabel,
+                          style: inter(13,
+                              weight: FontWeight.w600, color: AppColors.ink)),
                     ),
-                    child: Text(buttonLabel,
-                        style: inter(13,
-                            weight: FontWeight.w600, color: AppColors.ink)),
-                  ),
-          ),
+            ),
+          ],
         ],
       ),
     );
@@ -426,7 +515,7 @@ class _CustomerBottomNav extends StatelessWidget {
             Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Icon(icon, size: 22, color: color),
+                NavIcon(icon: icon, color: color, badge: badge),
                 const SizedBox(height: 3),
                 Text(
                   label,
@@ -436,25 +525,7 @@ class _CustomerBottomNav extends StatelessWidget {
                 ),
               ],
             ),
-            if (badge > 0)
-              Positioned(
-                top: 8,
-                left: 53,
-                child: Container(
-                  width: 18,
-                  height: 18,
-                  alignment: Alignment.center,
-                  decoration: const BoxDecoration(
-                    color: AppColors.ink,
-                    shape: BoxShape.circle,
-                  ),
-                  child: Text(
-                    '$badge',
-                    style:
-                        inter(10, weight: FontWeight.w700, color: Colors.white),
-                  ),
-                ),
-              ),
+            
           ],
         ),
       ),
