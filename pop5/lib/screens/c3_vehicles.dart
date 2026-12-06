@@ -1,4 +1,3 @@
-
 import 'dart:async';
  
 import 'package:flutter/material.dart';
@@ -6,8 +5,11 @@ import 'package:supabase_flutter/supabase_flutter.dart';
  
 import '../models/vehicle.dart';
 import '../services/api.dart';
+import '../services/customer_api.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import '../widgets/nav_icon.dart';
+import '../widgets/vehicle_photo.dart';
 import 'c4_filter_panel.dart';
 import 'c5_book_vehicle.dart';
 import 'c9_active_rental.dart';
@@ -27,6 +29,7 @@ class VehiclesScreen extends StatefulWidget {
 class _VehiclesScreenState extends State<VehiclesScreen> {
   VehicleFilter _filter = const VehicleFilter();
   List<Vehicle> _vehicles = [];
+  List<String> _types = const ['Bicycle', 'Scooter']; // from the fleet
   ({String id, String vehicle, DateTime end})? _active;
   int _unread = 0;
   bool _loading = true;
@@ -59,12 +62,14 @@ class _VehiclesScreenState extends State<VehiclesScreen> {
         Api.fetchVehicles(_filter),
         Api.fetchActiveRental(),
         Api.fetchUnreadCount(),
+        CustomerApi.fetchVehicleTypes(),
       ]);
       if (!mounted) return;
       setState(() {
         _vehicles = results[0] as List<Vehicle>;
         _active = results[1] as ({String id, String vehicle, DateTime end})?;
         _unread = results[2] as int;
+        _types = results[3] as List<String>;
       });
     } on PostgrestException catch (e) {
       if (mounted) setState(() => _error = e.message);
@@ -76,7 +81,7 @@ class _VehiclesScreenState extends State<VehiclesScreen> {
   }
  
   Future<void> _openFilter() async {
-    final result = await showFilterPanel(context, _filter);
+    final result = await showFilterPanel(context, _filter, types: _types);
     if (result == null) return;
     _filter = result;
     _load();
@@ -230,10 +235,7 @@ class _VehiclesScreenState extends State<VehiclesScreen> {
                             style: inter(14, color: AppColors.text2)),
                       )
                     else
-                      for (final v in _vehicles) ...[
-                        _VehicleCard(vehicle: v, onBook: () => _book(v)),
-                        const SizedBox(height: 12),
-                      ],
+                      _VehicleGrid(vehicles: _vehicles, onBook: _book),
                   ],
                 ),
               ),
@@ -246,64 +248,86 @@ class _VehiclesScreenState extends State<VehiclesScreen> {
   }
 }
  
+/// 2-column grid of vehicle cards (photo on top, details, Book button).
+class _VehicleGrid extends StatelessWidget {
+  final List<Vehicle> vehicles;
+  final void Function(Vehicle) onBook;
+  const _VehicleGrid({required this.vehicles, required this.onBook});
+
+  @override
+  Widget build(BuildContext context) {
+    return GridView.builder(
+      shrinkWrap: true,
+      physics: const NeverScrollableScrollPhysics(),
+      padding: EdgeInsets.zero,
+      itemCount: vehicles.length,
+      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: 2,
+        mainAxisSpacing: 12,
+        crossAxisSpacing: 12,
+        mainAxisExtent: 268,
+      ),
+      itemBuilder: (_, i) =>
+          _VehicleCard(vehicle: vehicles[i], onBook: () => onBook(vehicles[i])),
+    );
+  }
+}
+
 class _VehicleCard extends StatelessWidget {
   final Vehicle vehicle;
   final VoidCallback onBook;
   const _VehicleCard({required this.vehicle, required this.onBook});
- 
+
   @override
   Widget build(BuildContext context) {
     final v = vehicle;
     return Container(
-      padding: const EdgeInsets.all(12),
+      clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(10),
         border: Border.all(color: AppColors.divider, width: 1.5),
       ),
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          v.photoUrl != null
-              ? ClipRRect(
-                  borderRadius: BorderRadius.circular(10),
-                  child: Image.network(v.photoUrl!,
-                      width: 64, height: 64, fit: BoxFit.cover),
-                )
-              : DashedBox(
-                  width: 64,
-                  height: 64,
-                  child: Text('PHOTO',
-                      style: inter(12, color: AppColors.text2)),
-                ),
-          const SizedBox(width: 12),
+          VehiclePhoto(vehicle: v, height: 110, radius: 0),
           Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(v.name, style: inter(16, weight: FontWeight.w600)),
-                const SizedBox(height: 4),
-                Text('${v.typeLabel} · ${v.priceLabel} / 20 min',
-                    style: inter(13, color: AppColors.text2)),
-                const SizedBox(height: 4),
-                Text(v.statusLabel,
-                    style: inter(12,
-                        weight: FontWeight.w600, color: AppColors.dark)),
-              ],
-            ),
-          ),
-          const SizedBox(width: 12),
-          SizedBox(
-            height: 40,
-            child: FilledButton(
-              onPressed: v.isAvailable ? onBook : null,
-              style: FilledButton.styleFrom(
-                backgroundColor: AppColors.dark,
-                padding: const EdgeInsets.symmetric(horizontal: 14),
-                shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(8)),
+            child: Padding(
+              padding: const EdgeInsets.all(10),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(v.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: inter(15, weight: FontWeight.w600)),
+                  const SizedBox(height: 2),
+                  Text('${v.typeLabel} · ${v.priceLabel} / 20 min',
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: inter(12, color: AppColors.text2)),
+                  const SizedBox(height: 4),
+                  Text(v.statusLabel,
+                      style: inter(12,
+                          weight: FontWeight.w600, color: AppColors.dark)),
+                  const Spacer(),
+                  SizedBox(
+                    height: 38,
+                    child: FilledButton(
+                      onPressed: v.isAvailable ? onBook : null,
+                      style: FilledButton.styleFrom(
+                        backgroundColor: AppColors.dark,
+                        shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(8)),
+                      ),
+                      child: Text('Book',
+                          style: inter(14,
+                              weight: FontWeight.w600, color: Colors.white)),
+                    ),
+                  ),
+                ],
               ),
-              child: Text('Book',
-                  style: inter(14, weight: FontWeight.w600, color: Colors.white)),
             ),
           ),
         ],
@@ -311,7 +335,7 @@ class _VehicleCard extends StatelessWidget {
     );
   }
 }
- 
+
 class _BottomNav extends StatelessWidget {
   final ValueChanged<int> onSelect;
   final int unread;
@@ -352,7 +376,7 @@ class _BottomNav extends StatelessWidget {
             Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Icon(icon, size: 22, color: color),
+                NavIcon(icon: icon, color: color, badge: badge),
                 const SizedBox(height: 3),
                 Text(label,
                     style: inter(11,
@@ -360,21 +384,7 @@ class _BottomNav extends StatelessWidget {
                         color: color)),
               ],
             ),
-            if (badge > 0)
-              Positioned(
-                top: 8,
-                left: 53,
-                child: Container(
-                  width: 18,
-                  height: 18,
-                  alignment: Alignment.center,
-                  decoration: const BoxDecoration(
-                      color: AppColors.ink, shape: BoxShape.circle),
-                  child: Text('$badge',
-                      style: inter(10,
-                          weight: FontWeight.w700, color: Colors.white)),
-                ),
-              ),
+            
           ],
         ),
       ),
