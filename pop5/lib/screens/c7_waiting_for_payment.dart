@@ -3,9 +3,11 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../services/customer_api.dart';
 import '../services/hitpay_api.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import 'c8_receipt.dart';
 
 /// C7 Waiting for payment. Opened after the HitPay payment page was opened.
 /// Every 4 seconds it asks the server if HitPay confirmed the payment (the webhook
@@ -133,13 +135,49 @@ class _WaitingPaymentScreenState extends State<WaitingPaymentScreen> {
     }
   }
 
+  void _viewReceipt() {
+    Navigator.of(context).push(MaterialPageRoute(
+        builder: (_) => ReceiptScreen(bookingId: widget.bookingId)));
+  }
+
+  /// Asks first, then cancels through cancel_my_booking (customers cannot
+  /// update rentals directly, so the old direct update did nothing).
   Future<void> _cancelBooking() async {
+    final sure = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Cancel this booking?',
+            style: inter(18, weight: FontWeight.w700)),
+        content: Text('The booking will be cancelled and the vehicle released.',
+            style: inter(14, color: AppColors.text2)),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: Text('Keep booking',
+                style: inter(14, color: AppColors.text2)),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: Text('Cancel booking',
+                style: inter(14, weight: FontWeight.w700)),
+          ),
+        ],
+      ),
+    );
+    if (sure != true || !mounted) return;
+
+    setState(() => _busy = true);
     try {
-      await Supabase.instance.client
-          .from('rentals')
-          .update({'status': 'cancelled'}).eq('id', widget.bookingId);
-    } catch (_) {}
-    if (mounted) Navigator.of(context).pop(false);
+      await CustomerApi.cancelBooking(widget.bookingId);
+      _pollTimer?.cancel();
+      if (mounted) Navigator.of(context).pop(false);
+    } on PostgrestException catch (e) {
+      if (mounted) showToast(context, e.message);
+    } catch (e) {
+      if (mounted) showToast(context, 'Could not cancel: $e');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
   @override
@@ -226,14 +264,28 @@ class _WaitingPaymentScreenState extends State<WaitingPaymentScreen> {
                 PrimaryButton(
                   label: _isChecking
                       ? 'Waiting for confirmation...'
-                      : 'View Receipt (C8)',
+                      : 'View Receipt',
                   onPressed:
                       _isChecking ? null : () => Navigator.pop(context, true),
                 ),
                 if (_isChecking) ...[
                   const SizedBox(height: 12),
+                  OutlinedButton(
+                    onPressed: _viewReceipt,
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size(double.infinity, 48),
+                      side:
+                          const BorderSide(color: AppColors.border, width: 1.5),
+                      shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(8)),
+                    ),
+                    child: Text('View receipt',
+                        style: inter(14,
+                            weight: FontWeight.w600, color: AppColors.ink)),
+                  ),
+                  const SizedBox(height: 4),
                   TextButton(
-                    onPressed: _cancelBooking,
+                    onPressed: _busy ? null : _cancelBooking,
                     child: Text('Cancel',
                         style: inter(14, color: AppColors.text2)),
                   ),
