@@ -4,7 +4,10 @@ import '../models/vehicle.dart';
 import '../services/api.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import '../widgets/vehicle_photo.dart';
 import 'c6_payment.dart';
+
+enum _StartMode { none, now, later }
 
 class BookVehicleScreen extends StatefulWidget {
   final Vehicle vehicle;
@@ -19,8 +22,10 @@ class _BookVehicleScreenState extends State<BookVehicleScreen> {
   static const _minMinutes = 20;
   static const _maxMinutes = 480;
 
-  DateTime? _start; // null = start now
-  int _minutes = 60; // wireframe default: 1 hr 0 min
+  // Nothing is pre-selected: the customer must choose a start and a duration.
+  _StartMode _mode = _StartMode.none;
+  DateTime? _start; // only used when _mode == later
+  int _minutes = 0; // 0 = not chosen yet
   bool _agreed = false;
   ShopRules? _rules;
 
@@ -35,9 +40,28 @@ class _BookVehicleScreenState extends State<BookVehicleScreen> {
   int get _blocks => _minutes ~/ _step;
   double get _total => _blocks * widget.vehicle.pricePer20Min;
 
-  String get _durationLabel => '${_minutes ~/ 60} hr ${_minutes % 60} min';
+  String get _durationLabel => _minutes == 0
+      ? 'Select duration'
+      : '${_minutes ~/ 60} hr ${_minutes % 60} min';
+
+  /// What is still missing before the customer can continue.
+  List<String> get _missing => [
+        if (_mode == _StartMode.none) 'Choose when to start: now or a later time',
+        if (_mode == _StartMode.later && _start == null)
+          'Pick the start date and time',
+        if (_minutes < _minMinutes) 'Choose how long you want to rent',
+        if (!_agreed) 'Agree to location sharing and automatic late charges',
+      ];
+
+  bool get _canContinue => _missing.isEmpty;
+
+  void _showMissing() {
+    showTopErrorAlert(context,
+        title: "Can't continue yet", bullets: _missing);
+  }
 
   Future<void> _pickStart() async {
+    setState(() => _mode = _StartMode.later);
     final now = DateTime.now();
     final date = await showDatePicker(
       context: context,
@@ -59,16 +83,15 @@ class _BookVehicleScreenState extends State<BookVehicleScreen> {
 
   /// Opens C6 / C6b. The booking is saved there, when the customer confirms.
   Future<void> _continue() async {
-    if (!_agreed) {
-      showToast(context,
-          'Please agree to location sharing and automatic late charges.');
+    if (!_canContinue) {
+      _showMissing();
       return;
     }
     final booked = await Navigator.of(context).push<bool>(
       MaterialPageRoute(
         builder: (_) => PaymentScreen(
           vehicle: widget.vehicle,
-          start: _start,
+          start: _mode == _StartMode.now ? null : _start,
           durationMinutes: _minutes,
           total: _total,
         ),
@@ -76,6 +99,19 @@ class _BookVehicleScreenState extends State<BookVehicleScreen> {
     );
     if (booked == true && mounted) Navigator.of(context).pop(true);
   }
+
+  Widget _label(String text) => Text.rich(
+        TextSpan(
+          style: inter(14, weight: FontWeight.w600),
+          children: [
+            TextSpan(text: text),
+            TextSpan(
+                text: ' *',
+                style: inter(14,
+                    weight: FontWeight.w600, color: Colors.red.shade700)),
+          ],
+        ),
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -85,76 +121,96 @@ class _BookVehicleScreenState extends State<BookVehicleScreen> {
       body: SafeArea(
         child: FormScroll(
           children: [
-            v.photoUrl != null
-                ? ClipRRect(
-                    borderRadius: BorderRadius.circular(10),
-                    child: Image.network(v.photoUrl!,
-                        height: 120, width: double.infinity, fit: BoxFit.cover),
-                  )
-                : DashedBox(
-                    height: 120,
-                    child: Text('VEHICLE PHOTO',
-                        style: inter(12, color: AppColors.text2)),
-                  ),
+            VehiclePhoto(vehicle: v, height: 120, width: double.infinity),
             const SizedBox(height: 12),
             Text(v.name, style: inter(18, weight: FontWeight.w600)),
             const SizedBox(height: 4),
             Text('${v.priceLabel} per 20 minutes · inside Kulai Park only',
                 style: inter(14, color: AppColors.text2)),
             const SizedBox(height: 12),
-            Text('Start time', style: inter(14, weight: FontWeight.w600)),
+
+            // ---- start time ----
+            _label('Start time'),
             const SizedBox(height: 6),
-            GestureDetector(
-              onTap: _pickStart,
-              child: Container(
-                height: 48,
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: AppColors.border, width: 1.5),
+            Row(
+              children: [
+                Expanded(
+                  child: _modeChip('Start now', _mode == _StartMode.now,
+                      () => setState(() {
+                            _mode = _StartMode.now;
+                            _start = null;
+                          })),
                 ),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        _start == null
-                            ? 'Now (or choose a later time)'
-                            : formatDateTime(_start!),
-                        style: inter(15,
-                            color: _start == null
-                                ? AppColors.hint
-                                : AppColors.ink),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: _modeChip(
+                      'Choose a time', _mode == _StartMode.later, _pickStart),
+                ),
+              ],
+            ),
+            if (_mode == _StartMode.later) ...[
+              const SizedBox(height: 8),
+              GestureDetector(
+                onTap: _pickStart,
+                child: Container(
+                  height: 48,
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: AppColors.border, width: 1.5),
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          _start == null
+                              ? 'Pick date and time'
+                              : formatDateTime(_start!),
+                          style: inter(15,
+                              color: _start == null
+                                  ? AppColors.hint
+                                  : AppColors.ink),
+                        ),
                       ),
-                    ),
-                    if (_start != null)
-                      GestureDetector(
-                        onTap: () => setState(() => _start = null),
-                        child: const Icon(Icons.close, size: 20),
-                      )
-                    else
-                      const Icon(Icons.schedule, size: 20, color: AppColors.hint),
-                  ],
+                      const Icon(Icons.schedule,
+                          size: 20, color: AppColors.hint),
+                    ],
+                  ),
                 ),
               ),
-            ),
+            ],
             const SizedBox(height: 12),
-            Text('How long?', style: inter(14, weight: FontWeight.w600)),
+
+            // ---- duration ----
+            _label('How long?'),
             const SizedBox(height: 12),
             Row(
               children: [
-                _stepButton('−', _minutes > _minMinutes
-                    ? () => setState(() => _minutes -= _step)
-                    : null),
+                _stepButton(
+                    '−',
+                    _minutes > _minMinutes
+                        ? () => setState(() => _minutes -= _step)
+                        : null),
                 const SizedBox(width: 16),
-                Text(_durationLabel, style: inter(20, weight: FontWeight.w700)),
+                Expanded(
+                  child: Text(
+                    _durationLabel,
+                    textAlign: TextAlign.center,
+                    style: inter(_minutes == 0 ? 16 : 20,
+                        weight: FontWeight.w700,
+                        color: _minutes == 0 ? AppColors.hint : AppColors.ink),
+                  ),
+                ),
                 const SizedBox(width: 16),
-                _stepButton('+', _minutes < _maxMinutes
-                    ? () => setState(() => _minutes += _step)
-                    : null),
+                _stepButton(
+                    '+',
+                    _minutes < _maxMinutes
+                        ? () => setState(() => _minutes += _step)
+                        : null),
               ],
             ),
             const SizedBox(height: 6),
-            Text('Each tap adds or removes 20 minutes',
+            Text('Tap + to add 20 minutes, − to remove 20 minutes',
                 style: inter(12, color: AppColors.text2)),
             const SizedBox(height: 12),
             Container(
@@ -203,11 +259,36 @@ class _BookVehicleScreenState extends State<BookVehicleScreen> {
               ),
             ),
             const SizedBox(height: 12),
-            PrimaryButton(
+            // Grey until everything is chosen; a tap on it says what is missing.
+            GestureDetector(
+              onTap: _canContinue ? null : _showMissing,
+              child: PrimaryButton(
                 label: 'Continue to payment',
-                onPressed: _continue),
+                onPressed: _canContinue ? _continue : null,
+              ),
+            ),
           ],
         ),
+      ),
+    );
+  }
+
+  Widget _modeChip(String label, bool selected, VoidCallback onTap) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        height: 44,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: selected ? AppColors.dark : Colors.white,
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(
+              color: selected ? AppColors.dark : AppColors.border, width: 1.5),
+        ),
+        child: Text(label,
+            style: inter(14,
+                weight: FontWeight.w600,
+                color: selected ? Colors.white : AppColors.ink)),
       ),
     );
   }
