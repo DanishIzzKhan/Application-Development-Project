@@ -5,9 +5,14 @@ import '../theme.dart';
 import '../widgets/common.dart';
 
 /// C4 - shown as a bottom sheet over the dimmed vehicle list.
+/// [types] = the vehicle types that exist in the fleet (CustomerApi.fetchVehicleTypes),
+/// so the chips always match what the owner added in the admin panel.
 /// Returns the chosen filter, or null if dismissed.
 Future<VehicleFilter?> showFilterPanel(
-    BuildContext context, VehicleFilter current) {
+  BuildContext context,
+  VehicleFilter current, {
+  List<String> types = const ['Bicycle', 'Scooter'],
+}) {
   return showModalBottomSheet<VehicleFilter>(
     context: context,
     backgroundColor: Colors.white,
@@ -15,13 +20,14 @@ Future<VehicleFilter?> showFilterPanel(
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
     ),
-    builder: (_) => _FilterPanel(initial: current),
+    builder: (_) => _FilterPanel(initial: current, types: types),
   );
 }
 
 class _FilterPanel extends StatefulWidget {
   final VehicleFilter initial;
-  const _FilterPanel({required this.initial});
+  final List<String> types;
+  const _FilterPanel({required this.initial, required this.types});
 
   @override
   State<_FilterPanel> createState() => _FilterPanelState();
@@ -33,7 +39,7 @@ class _FilterPanelState extends State<_FilterPanel> {
   @override
   Widget build(BuildContext context) {
     return SafeArea(
-      child: Padding(
+      child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(16, 20, 16, 24),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -58,10 +64,9 @@ class _FilterPanelState extends State<_FilterPanel> {
               children: [
                 _chip('All', _f.type == null,
                     () => setState(() => _f = _f.copyWith(clearType: true))),
-                _chip('Bicycles', _f.type == 'Bicycle',
-                    () => setState(() => _f = _f.copyWith(type: 'Bicycle'))),
-                _chip('Scooters', _f.type == 'Scooter',
-                    () => setState(() => _f = _f.copyWith(type: 'Scooter'))),
+                for (final t in widget.types)
+                  _chip(vehicleTypePlural(t), _f.type == t,
+                      () => setState(() => _f = _f.copyWith(type: t))),
               ],
             ),
             const SizedBox(height: 14),
