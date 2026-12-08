@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../services/api.dart';
@@ -30,6 +31,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
   bool _paymentUpdates = true;
   bool _promotions = false;
   int _unread = 0;
+
+  String? _avatarUrl;
+  bool _uploadingAvatar = false;
+  final _picker = ImagePicker();
 
   @override
   void initState() {
@@ -66,6 +71,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         _paymentUpdates = (profile?['notify_payments'] ?? true) == true;
         _promotions = (profile?['notify_promotions'] ?? false) == true;
         _unread = results[1] as int;
+        _avatarUrl = profile?['avatar_url'] as String?;
       });
     } catch (_) {
       // Fallback gracefully to auth metadata if profile query fails
@@ -93,6 +99,139 @@ class _SettingsScreenState extends State<SettingsScreen> {
     } catch (e) {
       if (mounted) showToast(context, 'Could not save setting: $e');
     }
+  }
+
+  Future<void> _changeAvatar() async {
+    final choice = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: Colors.white,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.camera_alt_outlined),
+              title: const Text('Take a photo'),
+              onTap: () => Navigator.pop(ctx, 'camera'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.photo_library_outlined),
+              title: const Text('Choose from gallery'),
+              onTap: () => Navigator.pop(ctx, 'gallery'),
+            ),
+            if (_avatarUrl != null && _avatarUrl!.isNotEmpty)
+              ListTile(
+                leading: const Icon(Icons.delete_outline),
+                title: const Text('Remove photo'),
+                onTap: () => Navigator.pop(ctx, 'remove'),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (choice == null) return;
+
+    final client = Supabase.instance.client;
+    final uid = client.auth.currentUser?.id;
+    if (uid == null) return;
+    final path = '$uid/avatar';
+
+    setState(() => _uploadingAvatar = true);
+    try {
+      if (choice == 'remove') {
+        await client.storage.from('avatars').remove([path]);
+        await client.from('users').update({'avatar_url': null}).eq('id', uid);
+        if (mounted) setState(() => _avatarUrl = null);
+        return;
+      }
+
+      final file = await _picker.pickImage(
+        source: choice == 'camera' ? ImageSource.camera : ImageSource.gallery,
+        maxWidth: 800,
+        imageQuality: 85,
+      );
+      if (file == null) return;
+
+      final bytes = await file.readAsBytes();
+      if (bytes.lengthInBytes > 5 * 1024 * 1024) {
+        if (mounted) showToast(context, 'Photo is too large (max 5 MB).');
+        return;
+      }
+
+      await client.storage.from('avatars').uploadBinary(
+            path,
+            bytes,
+            fileOptions: FileOptions(
+              upsert: true,
+              contentType: file.mimeType ?? 'image/jpeg',
+            ),
+          );
+
+      // ?v= busts the image cache, since the path stays the same.
+      final url = '${client.storage.from('avatars').getPublicUrl(path)}'
+          '?v=${DateTime.now().millisecondsSinceEpoch}';
+      await client.from('users').update({'avatar_url': url}).eq('id', uid);
+
+      if (mounted) {
+        setState(() => _avatarUrl = url);
+        showToast(context, 'Profile photo updated.');
+      }
+    } on StorageException catch (e) {
+      if (mounted) showToast(context, 'Upload failed: ${e.message}');
+    } catch (e) {
+      if (mounted) showToast(context, 'Could not update photo: $e');
+    } finally {
+      if (mounted) setState(() => _uploadingAvatar = false);
+    }
+  }
+
+  Widget _avatar() {
+    const fallback = Icon(Icons.person_outline, size: 28, color: AppColors.ink);
+    return GestureDetector(
+      onTap: _uploadingAvatar ? null : _changeAvatar,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          Container(
+            width: 56,
+            height: 56,
+            clipBehavior: Clip.antiAlias,
+            decoration: const BoxDecoration(
+              color: AppColors.surface,
+              shape: BoxShape.circle,
+            ),
+            child: _uploadingAvatar
+                ? const Padding(
+                    padding: EdgeInsets.all(16),
+                    child: CircularProgressIndicator(
+                        strokeWidth: 2, color: AppColors.dark),
+                  )
+                : (_avatarUrl != null && _avatarUrl!.isNotEmpty)
+                    ? Image.network(
+                        _avatarUrl!,
+                        fit: BoxFit.cover,
+                        errorBuilder: (_, __, ___) => fallback,
+                      )
+                    : fallback,
+          ),
+          Positioned(
+            right: -2,
+            bottom: -2,
+            child: Container(
+              width: 20,
+              height: 20,
+              decoration: BoxDecoration(
+                color: AppColors.dark,
+                shape: BoxShape.circle,
+                border: Border.all(color: Colors.white, width: 1.5),
+              ),
+              child:
+                  const Icon(Icons.camera_alt, size: 11, color: Colors.white),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   Future<void> _editProfile() async {
@@ -273,16 +412,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           ),
                           child: Row(
                             children: [
-                              Container(
-                                width: 56,
-                                height: 56,
-                                decoration: const BoxDecoration(
-                                  color: AppColors.surface,
-                                  shape: BoxShape.circle,
-                                ),
-                                child: const Icon(Icons.person_outline,
-                                    size: 28, color: AppColors.ink),
-                              ),
+                              _avatar(),
                               const SizedBox(width: 14),
                               Expanded(
                                 child: Column(
@@ -341,7 +471,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             title: 'Update IC photos',
                             subtitle: 'Replace the front or back of your IC',
                             onTap: () async {
-                              final changed = await Navigator.of(context).push<bool>(
+                              final changed =
+                                  await Navigator.of(context).push<bool>(
                                 MaterialPageRoute(
                                     builder: (_) => const UpdateIcScreen()),
                               );
@@ -573,4 +704,3 @@ class _SettingsBottomNav extends StatelessWidget {
     );
   }
 }
-
