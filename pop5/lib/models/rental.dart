@@ -302,6 +302,31 @@ class OwnerRental {
       );
 }
 
+/// One row of the owner's rental history (ADP-171): the rental plus
+/// what was really paid and when the vehicle came back.
+class RentalHistoryItem {
+  final OwnerRental rental;
+  final double paidTotal; // sum of completed payments (upfront + late)
+  final DateTime? returnedAt; // rentals.actual_end_time
+
+  const RentalHistoryItem({
+    required this.rental,
+    required this.paidTotal,
+    this.returnedAt,
+  });
+
+  /// Badge text for the status, e.g. COMPLETED / CANCELLED.
+  String get statusLabel => switch (rental.status) {
+        'pending_payment' => 'WAITING',
+        'ready' || 'checked_in' => 'READY',
+        'active' => 'ACTIVE',
+        'completed' => 'COMPLETED',
+        'cancelled' => 'CANCELLED',
+        'expired' => 'EXPIRED',
+        _ => rental.status.toUpperCase(),
+      };
+}
+
 // ---------- Formatting helpers ----------
 
 String formatRM(double amount) => 'RM ${amount.toStringAsFixed(2)}';
