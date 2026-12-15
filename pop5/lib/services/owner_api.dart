@@ -8,6 +8,7 @@ import '../models/receipt.dart';
 import '../models/rental.dart';
 import '../models/vehicle.dart';
 import 'api.dart';
+import 'receipt_pdf.dart';
 
 /// Aggregated KPI and chart data for O2 Owner Home Dashboard (ADP-130).
 class OwnerDashboardData {
@@ -1832,6 +1833,23 @@ class OwnerApi {
       returnCondition: check('return')?['condition'] as String?,
       returnNote: check('return')?['notes'] as String?,
     );
+  }
+
+  /// The same receipt PDF the customer downloads after paying (C8):
+  /// built by ReceiptPdf from the rental row and its payments.
+  static Future<Uint8List> receiptPdf(String rentalId) async {
+    final row = await supabase
+        .from('rentals')
+        .select('*, vehicles(*)')
+        .eq('id', rentalId)
+        .single();
+    final pays = await supabase
+        .from('payments')
+        .select('amount, payment_type, payment_method, status')
+        .eq('rental_id', rentalId);
+    final data = ReceiptData.fromRows(Map<String, dynamic>.from(row),
+        [for (final p in pays) Map<String, dynamic>.from(p)]);
+    return ReceiptPdf.build(data);
   }
 
   // ---------- O3b Scan booking ----------

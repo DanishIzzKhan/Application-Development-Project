@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:printing/printing.dart';
 
 import '../models/customer.dart';
 import '../models/receipt.dart';
@@ -12,7 +13,8 @@ import '../widgets/rental_widgets.dart';
 /// Receipt (ADP-172) — opened from Rental history, and from a past rental
 /// on Customer details. Shows one rental in full: codes, times, every
 /// payment (with the HitPay reference for online payments), any waived
-/// late charge, and the vehicle condition.
+/// late charge, and the vehicle condition. Download / Share makes the
+/// same PDF receipt the customer gets after paying (ReceiptPdf).
 class ReceiptScreen extends StatefulWidget {
   final String rentalId; // rentals.id, e.g. RNT-1042
   const ReceiptScreen({super.key, required this.rentalId});
@@ -24,6 +26,7 @@ class ReceiptScreen extends StatefulWidget {
 class _ReceiptScreenState extends State<ReceiptScreen> {
   RentalReceipt? _receipt;
   bool _failed = false;
+  bool _exporting = false; // making the PDF
 
   @override
   void initState() {
@@ -45,6 +48,33 @@ class _ReceiptScreenState extends State<ReceiptScreen> {
   void _copy(String label, String value) {
     Clipboard.setData(ClipboardData(text: value));
     showTopNotice(context, title: '$label copied', type: NoticeType.success);
+  }
+
+  /// Same PDF receipt the customer gets after paying.
+  /// Download = print / "Save as PDF" screen. Share = share sheet
+  /// (e.g. send it to a walk-in customer on WhatsApp).
+  Future<void> _export(RentalReceipt rc, {required bool share}) async {
+    if (_exporting) return;
+    setState(() => _exporting = true);
+    try {
+      final bytes = await OwnerApi.receiptPdf(rc.rental.id);
+      final name = 'ISYGEAR-receipt-${rc.rental.bookingCode}.pdf';
+      if (share) {
+        await Printing.sharePdf(bytes: bytes, filename: name);
+      } else {
+        await Printing.layoutPdf(onLayout: (_) async => bytes, name: name);
+      }
+    } catch (e) {
+      debugPrint('Receipt PDF failed: $e');
+      if (mounted) {
+        showTopNotice(context,
+            title: "Couldn't make the receipt PDF",
+            lines: ['Check your internet connection and try again.'],
+            type: NoticeType.error);
+      }
+    } finally {
+      if (mounted) setState(() => _exporting = false);
+    }
   }
 
   @override
@@ -182,7 +212,23 @@ class _ReceiptScreenState extends State<ReceiptScreen> {
               if (rc.returnCondition != null)
                 _line('At return', rc.returnCondition!),
               if (rc.returnNote != null) _line('Issue', rc.returnNote!),
+              const SizedBox(height: 16),
             ],
+
+            // ---- Same PDF receipt as the customer's ----
+            Row(
+              children: [
+                Expanded(
+                  child: _exportButton(Icons.download_outlined, 'Download',
+                      () => _export(rc, share: false)),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: _exportButton(Icons.ios_share, 'Share',
+                      () => _export(rc, share: true)),
+                ),
+              ],
+            ),
           ],
         ),
       ),
@@ -213,6 +259,22 @@ class _ReceiptScreenState extends State<ReceiptScreen> {
             child: Text(value, style: inter(14, weight: FontWeight.w600)),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _exportButton(IconData icon, String label, VoidCallback onTap) {
+    return SizedBox(
+      height: 48,
+      child: OutlinedButton.icon(
+        onPressed: _exporting ? null : onTap,
+        icon: Icon(icon, color: AppColors.dark),
+        label: Text(label, style: inter(15, weight: FontWeight.w600)),
+        style: OutlinedButton.styleFrom(
+          side: const BorderSide(color: AppColors.dark, width: 1.5),
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+        ),
       ),
     );
   }
