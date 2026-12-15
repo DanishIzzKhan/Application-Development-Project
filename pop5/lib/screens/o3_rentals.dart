@@ -6,6 +6,7 @@ import '../services/owner_api.dart';
 import '../theme.dart';
 import '../widgets/rental_widgets.dart';
 import 'o3b_scan_booking.dart';
+import 'o3d_rental_history.dart';
 import 'o4_walk_in_booking.dart';
 import 'o5_start_rental.dart';
 import 'o6_end_rental.dart';
@@ -156,6 +157,13 @@ class _RentalsScreenState extends State<RentalsScreen> {
     await _openStart(rental);
   }
 
+  /// Opens the rental history (all past rentals, app + walk-in).
+  void _openHistory() {
+    Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => const RentalHistoryScreen()),
+    );
+  }
+
   /// Shown instead of the three lists while loading or after an error.
   Widget? _status() {
     if (_loading) {
@@ -233,6 +241,21 @@ class _RentalsScreenState extends State<RentalsScreen> {
                         weight: FontWeight.w600, color: Colors.white)),
                 style: FilledButton.styleFrom(
                   backgroundColor: AppColors.dark,
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(8)),
+                ),
+              ),
+            ),
+            const SizedBox(height: 10),
+            SizedBox(
+              height: 48,
+              child: OutlinedButton.icon(
+                onPressed: _openHistory, // rental history (ADP-171)
+                icon: const Icon(Icons.history, color: AppColors.dark),
+                label: Text('History & receipts',
+                    style: inter(15, weight: FontWeight.w600)),
+                style: OutlinedButton.styleFrom(
+                  side: const BorderSide(color: AppColors.dark, width: 1.5),
                   shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(8)),
                 ),

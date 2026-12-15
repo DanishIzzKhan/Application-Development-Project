@@ -1717,6 +1717,65 @@ class OwnerApi {
     return {for (final p in rows) p['rental_id'] as String: p};
   }
 
+  // ---------- Rental history (ADP-171) ----------
+
+  /// How many rentals the history list loads at a time ("Show more").
+  static const historyPageSize = 20;
+
+  /// One page of rentals (app + walk-in), newest first.
+  /// [filter]: 'all', 'completed', or 'cancelled' (cancelled + expired).
+  /// [day]: only rentals that started on that day (local time).
+  static Future<List<RentalHistoryItem>> fetchHistory({
+    String filter = 'all',
+    DateTime? day,
+    int offset = 0,
+  }) async {
+    var query = supabase.from('rentals').select(_rentalSelect);
+    if (filter == 'completed') {
+      query = query.eq('status', 'completed');
+    } else if (filter == 'cancelled') {
+      query = query.inFilter('status', ['cancelled', 'expired']);
+    }
+    if (day != null) {
+      final from = DateTime(day.year, day.month, day.day);
+      final to = from.add(const Duration(days: 1));
+      query = query
+          .gte('scheduled_start_time', from.toUtc().toIso8601String())
+          .lt('scheduled_start_time', to.toUtc().toIso8601String());
+    }
+    final rows = await query
+        .order('scheduled_start_time', ascending: false)
+        .range(offset, offset + historyPageSize - 1);
+
+    final ids = [for (final r in rows) r['id'] as String];
+    final upfront = await _upfrontPayments(ids);
+
+    // Money really received for each rental (upfront + late, all methods).
+    final paid = <String, double>{};
+    if (ids.isNotEmpty) {
+      final pays = await supabase
+          .from('payments')
+          .select('rental_id, amount')
+          .inFilter('rental_id', ids)
+          .eq('status', 'completed');
+      for (final p in pays) {
+        final id = p['rental_id'] as String;
+        paid[id] = (paid[id] ?? 0) + (p['amount'] as num).toDouble();
+      }
+    }
+
+    return [
+      for (final r in rows)
+        RentalHistoryItem(
+          rental: OwnerRental.fromMap(r, upfront: upfront[r['id']]),
+          paidTotal: paid[r['id']] ?? 0,
+          returnedAt: r['actual_end_time'] == null
+              ? null
+              : DateTime.parse(r['actual_end_time'] as String).toLocal(),
+        ),
+    ];
+  }
+
   // ---------- O3b Scan booking ----------
 
   static Future findRental(String value) async {
