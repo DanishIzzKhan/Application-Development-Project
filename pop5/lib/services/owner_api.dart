@@ -4,6 +4,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../config.dart';
 import '../models/customer.dart';
+import '../models/receipt.dart';
 import '../models/rental.dart';
 import '../models/vehicle.dart';
 import 'api.dart';
@@ -1776,6 +1777,63 @@ class OwnerApi {
     ];
   }
 
+  // ---------- Receipt (ADP-172) ----------
+
+  /// Everything the receipt screen shows for one rental: the booking,
+  /// every payment (upfront, late, refunds) and the condition checks.
+  static Future<RentalReceipt> fetchReceipt(String rentalId) async {
+    final row = await supabase
+        .from('rentals')
+        .select(_rentalSelect)
+        .eq('id', rentalId)
+        .single();
+    final pays = await supabase
+        .from('payments')
+        .select('id, amount, payment_method, payment_type, status, is_auto, '
+            'gateway_ref, failure_reason, created_at, paid_at')
+        .eq('rental_id', rentalId)
+        .order('created_at');
+    final checks = await supabase
+        .from('vehicle_condition_checks')
+        .select('stage, condition, notes')
+        .eq('rental_id', rentalId);
+
+    final upfront = pays.where((p) =>
+        p['payment_type'] == 'upfront' && p['status'] == 'completed');
+    Map<String, dynamic>? check(String stage) {
+      final found = checks.where((c) => c['stage'] == stage);
+      return found.isEmpty ? null : found.last;
+    }
+
+    DateTime? time(Object? v) =>
+        v == null ? null : DateTime.parse(v as String).toLocal();
+
+    return RentalReceipt(
+      rental: OwnerRental.fromMap(row,
+          upfront: upfront.isEmpty ? null : upfront.first),
+      startedAt: time(row['actual_start_time']),
+      returnedAt: time(row['actual_end_time']),
+      graceMinutes: (row['grace_minutes_at_booking'] as num?)?.toInt() ??
+          OwnerRental.graceMinutes,
+      payments: [
+        for (final p in pays)
+          ReceiptPayment(
+            type: p['payment_type'] as String? ?? 'upfront',
+            amount: (p['amount'] as num).toDouble(),
+            method: p['payment_method'] as String?,
+            status: p['status'] as String? ?? 'pending',
+            isAuto: p['is_auto'] == true,
+            gatewayRef: p['gateway_ref'] as String?,
+            failureReason: p['failure_reason'] as String?,
+            at: time(p['paid_at'] ?? p['created_at']),
+          ),
+      ],
+      pickupCondition: check('pickup')?['condition'] as String?,
+      returnCondition: check('return')?['condition'] as String?,
+      returnNote: check('return')?['notes'] as String?,
+    );
+  }
+
   // ---------- O3b Scan booking ----------
 
   static Future findRental(String value) async {
@@ -1941,16 +1999,18 @@ class OwnerApi {
     final lateMin = back.difference(end).inMinutes;
     final grace = (r['grace_minutes_at_booking'] as num?)?.toInt() ?? 5;
     final date = formatDate(start);
+    final id = r['id'] as String;
 
     if (issue != null) {
       final note = (issue['notes'] ?? issue['condition']).toString();
-      return PastRental(title, '$date · reported: $note', badge: 'ISSUE');
+      return PastRental(title, '$date · reported: $note',
+          badge: 'ISSUE', rentalId: id);
     }
     if (lateMin > grace) {
       return PastRental(title, '$date · returned $lateMin min late',
-          badge: 'LATE');
+          badge: 'LATE', rentalId: id);
     }
-    return PastRental(title, '$date · returned on time');
+    return PastRental(title, '$date · returned on time', rentalId: id);
   }
 
   static String _vehicleTitle(Map v) {

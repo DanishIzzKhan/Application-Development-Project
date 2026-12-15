@@ -5,7 +5,8 @@ class PastRental {
   final String title; // e.g. "Scooter S02"
   final String line; // e.g. "15 Oct · returned 25 min late"
   final String? badge; // 'LATE' | 'ISSUE' | null
-  const PastRental(this.title, this.line, {this.badge});
+  final String? rentalId; // set for real rentals: tap opens the receipt
+  const PastRental(this.title, this.line, {this.badge, this.rentalId});
 }
 
 /// What the owner sees on O3c Customer details.

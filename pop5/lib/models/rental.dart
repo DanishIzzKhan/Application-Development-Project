@@ -316,16 +316,19 @@ class RentalHistoryItem {
   });
 
   /// Badge text for the status, e.g. COMPLETED / CANCELLED.
-  String get statusLabel => switch (rental.status) {
-        'pending_payment' => 'WAITING',
-        'ready' || 'checked_in' => 'READY',
-        'active' => 'ACTIVE',
-        'completed' => 'COMPLETED',
-        'cancelled' => 'CANCELLED',
-        'expired' => 'EXPIRED',
-        _ => rental.status.toUpperCase(),
-      };
+  String get statusLabel => rentalStatusLabel(rental.status);
 }
+
+/// Badge text for a rental status (history list and receipt).
+String rentalStatusLabel(String status) => switch (status) {
+      'pending_payment' => 'WAITING',
+      'ready' || 'checked_in' => 'READY',
+      'active' => 'ACTIVE',
+      'completed' => 'COMPLETED',
+      'cancelled' => 'CANCELLED',
+      'expired' => 'EXPIRED',
+      _ => status.toUpperCase(),
+    };
 
 // ---------- Formatting helpers ----------
 
