@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../models/customer.dart';
 import '../models/rental.dart';
@@ -7,12 +6,13 @@ import '../services/owner_api.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/rental_widgets.dart';
+import 'o3e_receipt.dart';
 
 /// Rental history (ADP-171) — opened from "History & receipts" on Rentals.
 /// Every rental the shop has ever had (app customers + walk-ins), newest
 /// first, grouped by day. Filters: All / Completed / Cancelled, and a day.
 /// Loads 20 at a time ("Show more"); pull down to refresh.
-/// Tapping a rental shows a short summary (full receipt: next task).
+/// Tapping a rental opens its receipt (ReceiptScreen).
 class RentalHistoryScreen extends StatefulWidget {
   const RentalHistoryScreen({super.key});
 
@@ -209,7 +209,7 @@ class _RentalHistoryScreenState extends State<RentalHistoryScreen> {
         widgets.add(SectionTitle(_dayHeading(item.rental.scheduledStart)));
         lastDay = day;
       }
-      widgets.add(_HistoryRow(item: item, onTap: () => _showSummary(item)));
+      widgets.add(_HistoryRow(item: item, onTap: () => _openReceipt(item)));
     }
     if (_hasMore) {
       widgets
@@ -224,6 +224,13 @@ class _RentalHistoryScreenState extends State<RentalHistoryScreen> {
     return widgets;
   }
 
+  /// Opens the full receipt of one rental.
+  void _openReceipt(RentalHistoryItem item) {
+    Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => ReceiptScreen(rentalId: item.rental.id),
+    ));
+  }
+
   /// "Today", "Yesterday", or "14 Dec 2026".
   String _dayHeading(DateTime d) {
     final now = DateTime.now();
@@ -233,92 +240,6 @@ class _RentalHistoryScreenState extends State<RentalHistoryScreen> {
     if (diff == 0) return 'Today';
     if (diff == 1) return 'Yesterday';
     return formatDate(d);
-  }
-
-  /// Short summary of one rental. The full receipt comes in the next task.
-  void _showSummary(RentalHistoryItem item) {
-    final r = item.rental;
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: Colors.white,
-      isScrollControlled: true,
-      shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(16))),
-      builder: (sheet) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 20),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(r.vehicleName,
-                        style: inter(18, weight: FontWeight.w700)),
-                  ),
-                  RentalBadge(item.statusLabel,
-                      filled: r.status == 'completed'),
-                ],
-              ),
-              const SizedBox(height: 4),
-              Text(r.customerName, style: inter(14, color: AppColors.text2)),
-              const SizedBox(height: 14),
-              _copyLine(sheet, 'Booking code', r.bookingCode),
-              _copyLine(sheet, 'Rental ID', r.id),
-              _line('Date', formatDate(r.scheduledStart)),
-              _line('Booked',
-                  '${formatClock(r.scheduledStart)} – ${formatClock(r.scheduledEnd)} · ${r.durationLabel}'),
-              if (item.returnedAt != null)
-                _line('Returned', formatClock(item.returnedAt!)),
-              _line('Customer type', r.isWalkIn ? 'Walk-in' : 'App'),
-              if (r.isWalkIn && r.walkInPhone != null)
-                _line('Contact number', r.walkInPhone!),
-              _line('Booking price', r.totalLabel),
-              _line('Amount paid', formatRM(item.paidTotal), bold: true),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _line(String label, String value, {bool bold = false}) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SizedBox(
-            width: 130,
-            child: Text(label, style: inter(14, color: AppColors.text2)),
-          ),
-          Expanded(
-            child: Text(value,
-                style: inter(14,
-                    weight: bold ? FontWeight.w700 : FontWeight.w600)),
-          ),
-        ],
-      ),
-    );
-  }
-
-  /// A line with a Copy button, e.g. for the booking code.
-  Widget _copyLine(BuildContext sheet, String label, String value) {
-    return Row(
-      children: [
-        Expanded(child: _line(label, value)),
-        IconButton(
-          tooltip: 'Copy',
-          icon: const Icon(Icons.copy, size: 18, color: AppColors.text2),
-          onPressed: () {
-            Clipboard.setData(ClipboardData(text: value));
-            showTopNotice(context,
-                title: '$label copied', type: NoticeType.success);
-          },
-        ),
-      ],
-    );
   }
 }
 

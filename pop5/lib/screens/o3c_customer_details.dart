@@ -7,6 +7,7 @@ import '../services/owner_api.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/rental_widgets.dart';
+import 'o3e_receipt.dart';
 
 /// O3c Customer details — opened from "View customer details ›" on O5 / O6.
 /// App customers: profile, contact, IC (security record) and rental history.
@@ -111,6 +112,7 @@ class _CustomerDetailsScreenState extends State<CustomerDetailsScreen> {
               // Back to the rental screen the owner came from (O5 / O6).
               onTap: () => Navigator.of(context).pop(),
             ),
+            // Past rentals: tap to open the receipt (real rentals only).
             for (final h in c.history)
               _historyRow(
                 title: h.title,
@@ -118,6 +120,12 @@ class _CustomerDetailsScreenState extends State<CustomerDetailsScreen> {
                 badge: h.badge == null
                     ? null
                     : RentalBadge(h.badge!, filled: false),
+                onTap: h.rentalId == null
+                    ? null
+                    : () => Navigator.of(context).push(MaterialPageRoute(
+                          builder: (_) =>
+                              ReceiptScreen(rentalId: h.rentalId!),
+                        )),
               ),
           ],
         ],
