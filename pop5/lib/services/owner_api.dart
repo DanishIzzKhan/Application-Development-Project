@@ -469,8 +469,8 @@ class OwnerApi {
 
   // ---------- O7 Live Map & Geofence (ADP-131) ----------
 
-  static const double _parkCenterLat = 1.6378;
-  static const double _parkCenterLng = 103.6215;
+  static const double _parkCenterLat = 1.5605;
+  static const double _parkCenterLng = 103.6385;
   static const double _parkGeofenceRadiusMeters = 500.0;
   static const Distance _geoDistance = Distance();
 
@@ -598,28 +598,40 @@ class OwnerApi {
     required TrackedVehicleMapItem item,
     required bool placeOutside,
   }) async {
-    final targetLat =
-        placeOutside ? _parkCenterLat + 0.0052 : _parkCenterLat + 0.0006;
-    final targetLng =
-        placeOutside ? _parkCenterLng + 0.0050 : _parkCenterLng - 0.0005;
-
-    await supabase.from('vehicles').update({
-      'lat': targetLat,
-      'lng': targetLng,
-    }).eq('id', item.vehicleId);
+    final targetLat = placeOutside ? 1.5515 : 1.5608;
+    final targetLng = placeOutside ? 103.6345 : 103.6382;
+    await supabase
+        .from('vehicles')
+        .update({'lat': targetLat, 'lng': targetLng}).eq('id', item.vehicleId);
 
     if (placeOutside) {
-      try {
-        await supabase.from('alerts').insert({
-          'vehicle_id': item.vehicleId,
-          'rental_id': item.rentalId,
-          'type': 'geofence',
-          'title': '${item.vehicleTitle} left Kulai Park',
-          'message':
-              'Tracked vehicle crossed the 500m Kulai Park geofence boundary.',
-        });
-      } catch (e) {
-        debugPrint('Insert geofence alert skipped: $e');
+      final uid = supabase.auth.currentUser?.id;
+      if (uid != null) {
+        final title = '${item.vehicleTitle} left UTM Campus';
+        const msg =
+            'Tracked vehicle crossed the 500m UTM Campus geofence boundary.';
+        try {
+          await supabase.from('notifications').insert({
+            'user_id': uid,
+            'vehicle_id': item.vehicleId,
+            'rental_id': item.rentalId,
+            'type': 'geofence',
+            'title': title,
+            'message': msg,
+          });
+        } catch (e) {
+          debugPrint('Full geofence notification insert fallback: $e');
+          try {
+            await supabase.from('notifications').insert({
+              'user_id': uid,
+              'type': 'geofence',
+              'title': title,
+              'body': msg,
+            });
+          } catch (e2) {
+            debugPrint('Insert geofence notification skipped: $e2');
+          }
+        }
       }
     }
   }
@@ -1818,8 +1830,8 @@ class OwnerApi {
     }
 
     // 2. Rental ID: "RNT-10060", "rnt10060" or just "10060".
-    final rnt = RegExp(r'^(rnt)?[-\s]?(\d{1,7})$', caseSensitive: false)
-        .firstMatch(t);
+    final rnt =
+        RegExp(r'^(rnt)?[-\s]?(\d{1,7})$', caseSensitive: false).firstMatch(t);
     if (rnt != null) {
       final rows = await supabase
           .from('rentals')
@@ -1935,8 +1947,8 @@ class OwnerApi {
         .select('stage, condition, notes')
         .eq('rental_id', rentalId);
 
-    final upfront = pays.where((p) =>
-        p['payment_type'] == 'upfront' && p['status'] == 'completed');
+    final upfront = pays.where(
+        (p) => p['payment_type'] == 'upfront' && p['status'] == 'completed');
     Map<String, dynamic>? check(String stage) {
       final found = checks.where((c) => c['stage'] == stage);
       return found.isEmpty ? null : found.last;
