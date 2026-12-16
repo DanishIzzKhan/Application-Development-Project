@@ -2049,7 +2049,8 @@ class OwnerApi {
           'blocks_booked': minutes ~/ OwnerRental.blockMinutes,
           'is_walk_in': true,
           'walk_in_name': name,
-          'walk_in_phone': phone,
+          // Saved as +60…, like app customers' phones (ADP-174).
+          'walk_in_phone': Api.normalizePhone(phone),
           'is_tracked': false,
         })
         .select('id')
@@ -2079,13 +2080,17 @@ class OwnerApi {
   static Future<CustomerProfile> fetchCustomer(OwnerRental r) async {
     if (r.isWalkIn) {
       final phone = r.walkInPhone ?? '';
-      final List<dynamic> past = phone.isEmpty
+      final digits = phone.replaceAll(RegExp(r'[^0-9]'), '');
+      // Matches the number in any format, also walk-ins saved before
+      // numbers were stored as +60… (ADP-174).
+      final List<dynamic> past = digits.length < 9
           ? []
           : await supabase
               .from('rentals')
               .select(_historySelect)
               .eq('is_walk_in', true)
-              .eq('walk_in_phone', phone)
+              .ilike('walk_in_phone', _phonePattern(digits))
+              .neq('id', r.id)
               .eq('status', 'completed')
               .order('scheduled_start_time', ascending: false)
               .limit(20);

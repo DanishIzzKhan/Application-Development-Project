@@ -168,11 +168,57 @@ class _WalkInBookingScreenState extends State<WalkInBookingScreen> {
       }
     }
     if (!mounted) return;
+    // Show the booking code big, so the owner can tell the customer or
+    // write it down: they need it to find the receipt later (ADP-174).
+    await _showBookingCode(rental);
+    if (!mounted) return;
     showTopNotice(context,
         title: 'Booking ${rental.bookingCode} created',
         lines: ['${formatRM(_total)} paid by ${_payLabels[_payment]}'],
         type: NoticeType.success);
     Navigator.of(context).pop(rental);
+  }
+
+  Future<void> _showBookingCode(OwnerRental rental) {
+    return showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: Colors.white,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        title: Text('Booking created',
+            textAlign: TextAlign.center,
+            style: inter(18, weight: FontWeight.w700)),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text('Booking code', style: inter(14, color: AppColors.text2)),
+            const SizedBox(height: 6),
+            FittedBox(
+              child: Text(rental.bookingCode,
+                  style: inter(36, weight: FontWeight.w800)
+                      .copyWith(letterSpacing: 3)),
+            ),
+            const SizedBox(height: 12),
+            Text(
+              'Tell the customer this code, or write it down for them. '
+              'It finds their receipt later.',
+              textAlign: TextAlign.center,
+              style: inter(13, color: AppColors.text2),
+            ),
+          ],
+        ),
+        actions: [
+          SizedBox(
+            width: double.infinity,
+            child: PrimaryButton(
+              label: 'Continue to start rental',
+              onPressed: () => Navigator.of(ctx).pop(),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   void _failed(List<String> lines) {
