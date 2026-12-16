@@ -1749,6 +1749,13 @@ class OwnerApi {
         .order('scheduled_start_time', ascending: false)
         .range(offset, offset + historyPageSize - 1);
 
+    return _historyItems(rows);
+  }
+
+  /// Turns `rentals` rows into history items: adds the upfront payment
+  /// (online or counter) and the total really paid for each rental.
+  static Future<List<RentalHistoryItem>> _historyItems(
+      List<dynamic> rows) async {
     final ids = [for (final r in rows) r['id'] as String];
     final upfront = await _upfrontPayments(ids);
 
@@ -1776,6 +1783,135 @@ class OwnerApi {
               : DateTime.parse(r['actual_end_time'] as String).toLocal(),
         ),
     ];
+  }
+
+  // ---------- Receipt search (ADP-173) ----------
+
+  /// Finds rentals from whatever the owner typed in the search box:
+  ///   booking code  36E9D5BD          (customer's pass / receipt / PDF)
+  ///   rental ID     RNT-10060 / 10060 (HitPay payment description)
+  ///   HitPay ref    a3526eb2-8881-…   (payments.gateway_ref)
+  ///   phone         012-345 6789      (walk-in phone or app user's phone)
+  ///   name          danish / Ali      (username, full name, walk-in name)
+  /// [exact] is true when a code, rental ID or HitPay reference matched,
+  /// so the screen can open that receipt straight away.
+  static Future<({List<RentalHistoryItem> items, bool exact})> searchRentals(
+      String text) async {
+    final t = text.trim();
+    if (t.isEmpty) return (items: <RentalHistoryItem>[], exact: false);
+
+    final ids = <String>{}; // rental ids found
+    var exact = false;
+    final digits = t.replaceAll(RegExp(r'[^0-9]'), '');
+
+    // 1. Booking code (8 hex characters), or the long QR token.
+    if (_hex.hasMatch(t)) {
+      final rows = await supabase
+          .from('rentals')
+          .select('id')
+          .or('booking_code.eq.${t.toUpperCase()},'
+              'qr_token.eq.${t.toLowerCase()}');
+      for (final r in rows) {
+        ids.add(r['id'] as String);
+      }
+      if (ids.isNotEmpty) exact = true;
+    }
+
+    // 2. Rental ID: "RNT-10060", "rnt10060" or just "10060".
+    final rnt = RegExp(r'^(rnt)?[-\s]?(\d{1,7})$', caseSensitive: false)
+        .firstMatch(t);
+    if (rnt != null) {
+      final rows = await supabase
+          .from('rentals')
+          .select('id')
+          .eq('id', 'RNT-${rnt.group(2)}');
+      for (final r in rows) {
+        ids.add(r['id'] as String);
+        exact = true;
+      }
+    }
+
+    // 3. HitPay reference (payments.gateway_ref): letters, digits, dashes.
+    if (t.length >= 8 &&
+        RegExp(r'^[0-9a-zA-Z-]+$').hasMatch(t) &&
+        digits.length != t.length) {
+      final pays = await supabase
+          .from('payments')
+          .select('rental_id')
+          .ilike('gateway_ref', '${t.toLowerCase()}%')
+          .limit(20);
+      final before = ids.length;
+      for (final p in pays) {
+        ids.add(p['rental_id'] as String);
+      }
+      if (ids.length > before) exact = true;
+    }
+
+    // 4. Phone: 9 or more digits, typed in any format.
+    if (digits.length >= 9) {
+      final pattern = _phonePattern(digits);
+      final rows = await supabase
+          .from('rentals')
+          .select('id')
+          .ilike('walk_in_phone', pattern)
+          .limit(50);
+      for (final r in rows) {
+        ids.add(r['id'] as String);
+      }
+      final users =
+          await supabase.from('users').select('id').ilike('phone', pattern);
+      await _addRentalsOf(users, ids);
+    }
+
+    // 5. Name: walk-in name, app username or full name.
+    final name = t.replaceAll(RegExp(r'[,()%*"\\]'), ' ').trim();
+    if (!exact && name.length >= 2 && digits.length < 9) {
+      final rows = await supabase
+          .from('rentals')
+          .select('id')
+          .ilike('walk_in_name', '%$name%')
+          .limit(50);
+      for (final r in rows) {
+        ids.add(r['id'] as String);
+      }
+      final users = await supabase
+          .from('users')
+          .select('id')
+          .or('username.ilike."%$name%",full_name.ilike."%$name%"')
+          .limit(20);
+      await _addRentalsOf(users, ids);
+    }
+
+    if (ids.isEmpty) return (items: <RentalHistoryItem>[], exact: false);
+    final rows = await supabase
+        .from('rentals')
+        .select(_rentalSelect)
+        .inFilter('id', ids.toList())
+        .order('scheduled_start_time', ascending: false)
+        .limit(50);
+    return (items: await _historyItems(rows), exact: exact);
+  }
+
+  /// Adds the rentals of these app customers (rows with `id`) to [ids].
+  static Future<void> _addRentalsOf(
+      List<dynamic> users, Set<String> ids) async {
+    if (users.isEmpty) return;
+    final rows = await supabase
+        .from('rentals')
+        .select('id')
+        .inFilter('customer_id', [for (final u in users) u['id'] as String])
+        .order('scheduled_start_time', ascending: false)
+        .limit(50);
+    for (final r in rows) {
+      ids.add(r['id'] as String);
+    }
+  }
+
+  /// "0123456789" / "+60123456789" -> "%1%2%3%4%5%6%7%8%9%": matches the
+  /// number however it was saved (012-345 6789, +60 12-345 6789, ...).
+  static String _phonePattern(String digits) {
+    final core = digits.replaceFirst(RegExp(r'^(60|0)'), '');
+    return '%${core.split('').join('%')}%';
   }
 
   // ---------- Receipt (ADP-172) ----------

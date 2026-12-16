@@ -13,6 +13,9 @@ import 'o3e_receipt.dart';
 /// first, grouped by day. Filters: All / Completed / Cancelled, and a day.
 /// Loads 20 at a time ("Show more"); pull down to refresh.
 /// Tapping a rental opens its receipt (ReceiptScreen).
+///
+/// Search box (ADP-173): booking code, rental ID, HitPay reference, name or
+/// phone. An exact code / ID / HitPay match opens the receipt straight away.
 class RentalHistoryScreen extends StatefulWidget {
   const RentalHistoryScreen({super.key});
 
@@ -34,11 +37,66 @@ class _RentalHistoryScreenState extends State<RentalHistoryScreen> {
   bool _hasMore = false;
   bool _failed = false;
 
+  // ---- Search (ADP-173) ----
+  final _search = TextEditingController();
+  String? _query; // null = not searching, show the normal list
+  final List<RentalHistoryItem> _results = [];
+
   @override
   void initState() {
     super.initState();
     _reload();
+    // Redraw while typing, so the clear (x) button shows.
+    _search.addListener(() => setState(() {}));
   }
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  /// Searches the whole history for what was typed.
+  Future<void> _runSearch() async {
+    final q = _search.text.trim();
+    if (q.isEmpty) return _clearSearch();
+    FocusScope.of(context).unfocus(); // hide the keyboard
+    setState(() {
+      _query = q;
+      _loading = true;
+      _failed = false;
+      _results.clear();
+    });
+    try {
+      final found = await OwnerApi.searchRentals(q);
+      if (!mounted) return;
+      setState(() => _results.addAll(found.items));
+      // Booking code / rental ID / HitPay reference: open the receipt.
+      if (found.exact && found.items.length == 1) {
+        _openReceipt(found.items.first);
+      }
+    } catch (e) {
+      debugPrint('History search failed: $e');
+      if (mounted) setState(() => _failed = true);
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  /// Back to the normal list (filters + date).
+  void _clearSearch() {
+    _search.clear();
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _query = null;
+      _results.clear();
+      _failed = false;
+    });
+    if (_items.isEmpty) _reload();
+  }
+
+  /// Pull to refresh / Try again: repeats the search, or reloads the list.
+  Future<void> _refresh() => _query != null ? _runSearch() : _reload();
 
   /// Loads the first page again (new filter, new day, or pull to refresh).
   Future<void> _reload() async {
@@ -112,41 +170,104 @@ class _RentalHistoryScreenState extends State<RentalHistoryScreen> {
       appBar: const AppHeader(title: 'Rental history'),
       body: RefreshIndicator(
         color: AppColors.dark,
-        onRefresh: _reload,
+        onRefresh: _refresh,
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.all(16),
           children: [
-            // ---- Filters ----
-            OptionChips(
-              options: _filterLabels,
-              selected: _filter,
-              onChanged: (i) {
-                setState(() => _filter = i);
-                _reload();
-              },
+            // ---- Search ----
+            TextField(
+              controller: _search,
+              textInputAction: TextInputAction.search,
+              onSubmitted: (_) => _runSearch(),
+              style: inter(15),
+              decoration: InputDecoration(
+                hintText: 'Booking code, RNT-…, HitPay ref, name, phone',
+                hintStyle: inter(14, color: AppColors.hint),
+                prefixIcon: const Icon(Icons.search, color: AppColors.text2),
+                suffixIcon: _search.text.isEmpty
+                    ? null
+                    : IconButton(
+                        tooltip: 'Clear',
+                        icon: const Icon(Icons.close, color: AppColors.text2),
+                        onPressed: _clearSearch,
+                      ),
+                contentPadding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
+                enabledBorder: _border(AppColors.border),
+                focusedBorder: _border(AppColors.ink),
+              ),
             ),
-            const SizedBox(height: 10),
-            Row(
-              children: [
-                SmallButton(
-                  label: _day == null ? 'Pick a date' : formatDate(_day!),
-                  icon: Icons.calendar_today_outlined,
-                  primary: false,
-                  onPressed: _pickDay,
+            const SizedBox(height: 8),
+            SizedBox(
+              height: 44,
+              child: FilledButton(
+                onPressed: _loading ? null : _runSearch,
+                style: FilledButton.styleFrom(
+                  backgroundColor: AppColors.dark,
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(8)),
                 ),
-                if (_day != null) ...[
-                  const SizedBox(width: 8),
+                child: Text('Search',
+                    style: inter(15,
+                        weight: FontWeight.w600, color: Colors.white)),
+              ),
+            ),
+            const SizedBox(height: 14),
+
+            if (_query != null) ...[
+              // ---- Search results ----
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      _loading
+                          ? 'Searching for "$_query"…'
+                          : '${_results.length} result${_results.length == 1 ? '' : 's'} for "$_query"',
+                      style: inter(14, weight: FontWeight.w600),
+                    ),
+                  ),
                   TextButton(
-                    onPressed: _clearDay,
-                    child: Text('Show all dates',
+                    onPressed: _clearSearch,
+                    child: Text('All rentals',
                         style: inter(13,
                             weight: FontWeight.w600, color: AppColors.text2)),
                   ),
                 ],
-              ],
-            ),
-            const SizedBox(height: 12),
+              ),
+              const SizedBox(height: 8),
+            ] else ...[
+              // ---- Filters ----
+              _FilterTabs(
+                labels: _filterLabels,
+                selected: _filter,
+                onChanged: (i) {
+                  setState(() => _filter = i);
+                  _reload();
+                },
+              ),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  SmallButton(
+                    label: _day == null ? 'Pick a date' : formatDate(_day!),
+                    icon: Icons.calendar_today_outlined,
+                    primary: false,
+                    onPressed: _pickDay,
+                  ),
+                  if (_day != null) ...[
+                    const SizedBox(width: 8),
+                    TextButton(
+                      onPressed: _clearDay,
+                      child: Text('Show all dates',
+                          style: inter(13,
+                              weight: FontWeight.w600, color: AppColors.text2)),
+                    ),
+                  ],
+                ],
+              ),
+              const SizedBox(height: 12),
+            ],
             ..._body(),
           ],
         ),
@@ -177,21 +298,25 @@ class _RentalHistoryScreenState extends State<RentalHistoryScreen> {
               Text('Check your internet connection.',
                   style: inter(13, color: AppColors.text2)),
               const SizedBox(height: 12),
-              SmallButton(label: 'Try again', onPressed: _reload),
+              SmallButton(label: 'Try again', onPressed: _refresh),
             ],
           ),
         ),
       ];
     }
-    if (_items.isEmpty) {
+    final list = _query != null ? _results : _items;
+    if (list.isEmpty) {
       return [
         Padding(
           padding: const EdgeInsets.symmetric(vertical: 32),
           child: Center(
             child: Text(
-              _day == null
-                  ? 'No rentals yet'
-                  : 'No rentals on ${formatDate(_day!)}',
+              _query != null
+                  ? 'No rental found for "$_query"'
+                  : _day == null
+                      ? 'No rentals yet'
+                      : 'No rentals on ${formatDate(_day!)}',
+              textAlign: TextAlign.center,
               style: inter(14, color: AppColors.hint),
             ),
           ),
@@ -202,7 +327,7 @@ class _RentalHistoryScreenState extends State<RentalHistoryScreen> {
     // Newest first, with a heading for each day.
     final widgets = <Widget>[];
     String? lastDay;
-    for (final item in _items) {
+    for (final item in list) {
       final day = formatDate(item.rental.scheduledStart);
       if (day != lastDay) {
         if (lastDay != null) widgets.add(const SizedBox(height: 16));
@@ -211,7 +336,7 @@ class _RentalHistoryScreenState extends State<RentalHistoryScreen> {
       }
       widgets.add(_HistoryRow(item: item, onTap: () => _openReceipt(item)));
     }
-    if (_hasMore) {
+    if (_hasMore && _query == null) {
       widgets
         ..add(const SizedBox(height: 16))
         ..add(Center(
@@ -242,6 +367,62 @@ class _RentalHistoryScreenState extends State<RentalHistoryScreen> {
     return formatDate(d);
   }
 }
+
+/// All / Completed / Cancelled in one row, equal widths, like a tab switch.
+class _FilterTabs extends StatelessWidget {
+  final List<String> labels;
+  final int selected;
+  final ValueChanged<int> onChanged;
+
+  const _FilterTabs({
+    required this.labels,
+    required this.selected,
+    required this.onChanged,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      height: 40,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: AppColors.dark, width: 1.5),
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(6.5),
+        child: Row(
+          children: [
+            for (var i = 0; i < labels.length; i++) ...[
+              if (i > 0)
+                const VerticalDivider(
+                    width: 1.5, thickness: 1.5, color: AppColors.dark),
+              Expanded(
+                child: InkWell(
+                  onTap: () => onChanged(i),
+                  child: Container(
+                    alignment: Alignment.center,
+                    color: i == selected ? AppColors.dark : Colors.white,
+                    child: Text(
+                      labels[i],
+                      style: inter(13,
+                          weight: FontWeight.w600,
+                          color: i == selected ? Colors.white : AppColors.dark),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+OutlineInputBorder _border(Color c) => OutlineInputBorder(
+      borderRadius: BorderRadius.circular(8),
+      borderSide: BorderSide(color: c, width: 1.5),
+    );
 
 /// One rental in the history list: vehicle + customer, time and amount,
 /// status badge on the right.
