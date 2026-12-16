@@ -481,6 +481,7 @@ class OwnerApi {
 
       // Check unread geofence alerts as a secondary out-of-bounds signal
       final Set<String> alertedVehicleIds = {};
+      final Set<String> alertedRentalIds = {};
       try {
         final alerts = await Api.fetchOwnerAlerts();
         for (final a in alerts) {
@@ -491,7 +492,9 @@ class OwnerApi {
               title.contains('left') ||
               title.contains('outside')) {
             final vId = (a['vehicle_id'] ?? '').toString();
+            final rId = (a['rental_id'] ?? '').toString();
             if (vId.isNotEmpty) alertedVehicleIds.add(vId);
+            if (rId.isNotEmpty) alertedRentalIds.add(rId);
           }
         }
       } catch (e) {
@@ -537,8 +540,9 @@ class OwnerApi {
           parkCenter,
           LatLng(lat, lng),
         );
-        bool isOutside =
-            dist > _parkGeofenceRadiusMeters || alertedVehicleIds.contains(vId);
+        bool isOutside = dist > _parkGeofenceRadiusMeters ||
+            alertedVehicleIds.contains(vId) ||
+            alertedRentalIds.contains(rId);
 
         if (isOutside && dist <= _parkGeofenceRadiusMeters) {
           lat = _parkCenterLat + 0.0052;
@@ -607,30 +611,17 @@ class OwnerApi {
     if (placeOutside) {
       final uid = supabase.auth.currentUser?.id;
       if (uid != null) {
-        final title = '${item.vehicleTitle} left UTM Campus';
-        const msg =
-            'Tracked vehicle crossed the 500m UTM Campus geofence boundary.';
         try {
           await supabase.from('notifications').insert({
             'user_id': uid,
-            'vehicle_id': item.vehicleId,
-            'rental_id': item.rentalId,
+            if (item.rentalId.isNotEmpty) 'rental_id': item.rentalId,
             'type': 'geofence',
-            'title': title,
-            'message': msg,
+            'title': '${item.vehicleTitle} left UTM Campus',
+            'body':
+                'Tracked vehicle crossed the 500m UTM Campus geofence boundary.',
           });
         } catch (e) {
-          debugPrint('Full geofence notification insert fallback: $e');
-          try {
-            await supabase.from('notifications').insert({
-              'user_id': uid,
-              'type': 'geofence',
-              'title': title,
-              'body': msg,
-            });
-          } catch (e2) {
-            debugPrint('Insert geofence notification skipped: $e2');
-          }
+          debugPrint('Insert geofence notification skipped: $e');
         }
       }
     }
