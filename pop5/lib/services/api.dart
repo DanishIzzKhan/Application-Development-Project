@@ -1,4 +1,3 @@
-
 import 'package:flutter/foundation.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -377,6 +376,7 @@ class Api {
         'notify_overdue': true,
         'notify_leaves_park': true,
         'notify_lost_signal': true,
+        'geofence_radius_meters': 500,
       };
 
   // ---------- sample data (preview mode only) ----------
@@ -470,4 +470,3 @@ class Api {
     return list;
   }
 }
-
