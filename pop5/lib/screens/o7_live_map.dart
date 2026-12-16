@@ -26,6 +26,11 @@ class _O7LiveMapScreenState extends State<O7LiveMapScreen> {
   bool _updating = false;
   String? _error;
 
+  // Top unified feedback banner state (green = success, red = error)
+  String? _bannerTitle;
+  String? _bannerMessage;
+  bool _bannerIsError = false;
+
   @override
   void initState() {
     super.initState();
@@ -40,6 +45,18 @@ class _O7LiveMapScreenState extends State<O7LiveMapScreen> {
     }
     _mapController.dispose();
     super.dispose();
+  }
+
+  void _showTopBanner({
+    required String title,
+    required String message,
+    bool isError = false,
+  }) {
+    setState(() {
+      _bannerTitle = title;
+      _bannerMessage = message;
+      _bannerIsError = isError;
+    });
   }
 
   void _subscribeRealtimeGps() {
@@ -88,7 +105,7 @@ class _O7LiveMapScreenState extends State<O7LiveMapScreen> {
   }
 
   void _recenterPark() {
-    final center = _data?.parkCenter ?? const LatLng(1.6378, 103.6215);
+    final center = _data?.parkCenter ?? const LatLng(1.5605, 103.6385);
     _mapController.move(center, 15.0);
   }
 
@@ -102,15 +119,14 @@ class _O7LiveMapScreenState extends State<O7LiveMapScreen> {
         placeOutside: nextOutside,
       );
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            nextOutside
-                ? '${item.shortCode} crossed outside Kulai Park (alert logged)'
-                : '${item.shortCode} returned inside Kulai Park geofence',
-          ),
-          duration: const Duration(seconds: 2),
-        ),
+      _showTopBanner(
+        title: nextOutside
+            ? 'Geofence breach simulated'
+            : 'Vehicle returned to campus',
+        message: nextOutside
+            ? '${item.shortCode} crossed outside UTM Campus (alert logged)'
+            : '${item.shortCode} returned inside UTM Campus geofence',
+        isError: false,
       );
       await _loadMap(silent: true);
       final updated = _data?.trackedVehicles
@@ -121,8 +137,10 @@ class _O7LiveMapScreenState extends State<O7LiveMapScreen> {
       }
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Failed to update GPS position: $e')),
+      _showTopBanner(
+        title: 'Failed to update GPS position',
+        message: e.toString(),
+        isError: true,
       );
     } finally {
       if (mounted) setState(() => _updating = false);
@@ -215,6 +233,64 @@ class _O7LiveMapScreenState extends State<O7LiveMapScreen> {
     );
   }
 
+  Widget _buildTopBanner() {
+    final accentColor =
+        _bannerIsError ? const Color(0xFFD93025) : const Color(0xFF1E8E3E);
+    final bgColor =
+        _bannerIsError ? const Color(0xFFFFF5F5) : const Color(0xFFF3FAF5);
+
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.only(bottom: 14),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      decoration: BoxDecoration(
+        color: bgColor,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: accentColor, width: 1.2),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(
+            _bannerIsError ? Icons.error_outline : Icons.check_circle_outline,
+            color: accentColor,
+            size: 20,
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  _bannerTitle ?? '',
+                  style: TextStyle(
+                    color: accentColor,
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                if (_bannerMessage != null && _bannerMessage!.isNotEmpty) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    '• $_bannerMessage',
+                    style: TextStyle(
+                      color: accentColor,
+                      fontSize: 12.5,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          GestureDetector(
+            onTap: () => setState(() => _bannerTitle = null),
+            child: Icon(Icons.close, size: 16, color: accentColor),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildContent() {
     final data = _data!;
     final tracked = data.trackedVehicles;
@@ -222,7 +298,9 @@ class _O7LiveMapScreenState extends State<O7LiveMapScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        // Real Interactive OpenStreetMap + 500m Kulai Park Geofence Circle
+        if (_bannerTitle != null) _buildTopBanner(),
+
+        // Real Interactive OpenStreetMap + 500m UTM Campus Geofence Circle
         Container(
           height: 320,
           decoration: BoxDecoration(
@@ -260,10 +338,10 @@ class _O7LiveMapScreenState extends State<O7LiveMapScreen> {
                   ),
                   MarkerLayer(
                     markers: [
-                      // Park Hub Marker
+                      // UTM Campus Hub Marker
                       Marker(
                         point: data.parkCenter,
-                        width: 96,
+                        width: 116,
                         height: 28,
                         child: Container(
                           padding: const EdgeInsets.symmetric(
@@ -281,7 +359,7 @@ class _O7LiveMapScreenState extends State<O7LiveMapScreen> {
                               Icon(Icons.park_outlined, size: 13, color: _dark),
                               SizedBox(width: 3),
                               Text(
-                                'Kulai Park',
+                                'UTM Campus',
                                 style: TextStyle(
                                   fontSize: 10.5,
                                   fontWeight: FontWeight.w700,
@@ -332,7 +410,7 @@ class _O7LiveMapScreenState extends State<O7LiveMapScreen> {
                       Icon(Icons.gps_fixed, size: 13, color: _dark),
                       SizedBox(width: 5),
                       Text(
-                        'Kulai Park · 500m geofence',
+                        'UTM Campus · 500m geofence',
                         style: TextStyle(
                           fontSize: 11,
                           fontWeight: FontWeight.w700,
@@ -404,10 +482,10 @@ class _O7LiveMapScreenState extends State<O7LiveMapScreen> {
                   const Divider(height: 1, color: _border),
               itemBuilder: (context, index) {
                 final item = tracked[index];
-                final distText = '${item.distanceMeters.round()}m from park';
+                final distText = '${item.distanceMeters.round()}m from campus';
                 final statusText = item.isOutsideGeofence
-                    ? '${item.shortCode} · outside park'
-                    : '${item.shortCode} · inside';
+                    ? '${item.shortCode} · outside campus'
+                    : '${item.shortCode} · inside campus';
                 return InkWell(
                   onTap: () => _focusOnVehicle(item),
                   child: _buildVehicleStatusRow(
