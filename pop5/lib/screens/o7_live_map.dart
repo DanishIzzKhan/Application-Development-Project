@@ -404,14 +404,14 @@ class _O7LiveMapScreenState extends State<O7LiveMapScreen> {
                     borderRadius: BorderRadius.circular(8),
                     border: Border.all(color: _border),
                   ),
-                  child: const Row(
+                  child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Icon(Icons.gps_fixed, size: 13, color: _dark),
-                      SizedBox(width: 5),
+                      const Icon(Icons.gps_fixed, size: 13, color: _dark),
+                      const SizedBox(width: 5),
                       Text(
-                        'UTM Campus · 500m geofence',
-                        style: TextStyle(
+                        'UTM Campus · ${data.geofenceRadiusMeters.round()}m geofence',
+                        style: const TextStyle(
                           fontSize: 11,
                           fontWeight: FontWeight.w700,
                           color: _dark,

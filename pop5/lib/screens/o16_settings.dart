@@ -25,6 +25,7 @@ class _O16SettingsScreenState extends State<O16SettingsScreen> {
   bool _notifyOverdue = true;
   bool _notifyLeavesPark = true;
   bool _notifyLostSignal = true;
+  int _geofenceRadiusMeters = 500;
 
   bool _loading = true;
   bool _saving = false;
@@ -66,6 +67,8 @@ class _O16SettingsScreenState extends State<O16SettingsScreen> {
           double.tryParse(data['late_rate']?.toString() ?? '') ?? 10.0;
       final limit =
           int.tryParse(data['auto_charge_limit']?.toString() ?? '') ?? 3;
+      final radius =
+          int.tryParse(data['geofence_radius_meters']?.toString() ?? '') ?? 500;
 
       setState(() {
         _defaultPriceController.text = 'RM ${defaultRate.toStringAsFixed(2)}';
@@ -77,6 +80,8 @@ class _O16SettingsScreenState extends State<O16SettingsScreen> {
         _notifyLeavesPark = data['notify_leaves_park'] != false;
         _notifyLostSignal = data['notify_lost_signal'] != false;
         _loading = false;
+        _geofenceRadiusMeters =
+            [300, 500, 800, 1000].contains(radius) ? radius : 500;
       });
     } catch (e) {
       if (!mounted) return;
@@ -112,6 +117,7 @@ class _O16SettingsScreenState extends State<O16SettingsScreen> {
         'notify_overdue': _notifyOverdue,
         'notify_leaves_park': _notifyLeavesPark,
         'notify_lost_signal': _notifyLostSignal,
+        'geofence_radius_meters': _geofenceRadiusMeters,
       });
       if (!mounted) return;
       setState(() {
@@ -453,6 +459,69 @@ class _O16SettingsScreenState extends State<O16SettingsScreen> {
                     ),
                   ),
                   const SizedBox(height: 20),
+                  const Divider(height: 1, color: _border),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 10,
+                    ),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        const Text(
+                          'Geofence radius',
+                          style: TextStyle(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w600,
+                            color: _dark,
+                          ),
+                        ),
+                        PopupMenuButton<int>(
+                          initialValue: _geofenceRadiusMeters,
+                          onSelected: (val) =>
+                              setState(() => _geofenceRadiusMeters = val),
+                          itemBuilder: (context) => [300, 500, 800, 1000]
+                              .map(
+                                (m) => PopupMenuItem<int>(
+                                  value: m,
+                                  child: Text('${m}m'),
+                                ),
+                              )
+                              .toList(),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 7,
+                            ),
+                            decoration: BoxDecoration(
+                              color: Colors.white,
+                              borderRadius: BorderRadius.circular(8),
+                              border: Border.all(color: _dark, width: 1.2),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  '${_geofenceRadiusMeters}m',
+                                  style: const TextStyle(
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: _dark,
+                                  ),
+                                ),
+                                const SizedBox(width: 4),
+                                const Icon(
+                                  Icons.keyboard_arrow_down,
+                                  size: 16,
+                                  color: _dark,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
 
                   // Save settings button
                   SizedBox(
