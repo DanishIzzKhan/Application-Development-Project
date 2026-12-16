@@ -26,7 +26,6 @@ class ReceiptScreen extends StatefulWidget {
 class _ReceiptScreenState extends State<ReceiptScreen> {
   RentalReceipt? _receipt;
   bool _failed = false;
-  bool _exporting = false; // making the PDF
 
   @override
   void initState() {
@@ -50,45 +49,18 @@ class _ReceiptScreenState extends State<ReceiptScreen> {
     showTopNotice(context, title: '$label copied', type: NoticeType.success);
   }
 
-  /// Same PDF receipt the customer gets after paying.
-  /// Download = print / "Save as PDF" screen. Share = share sheet
-  /// (e.g. send it to a walk-in customer on WhatsApp).
-  Future<void> _export(RentalReceipt rc, {required bool share}) async {
-    if (_exporting) return;
-    setState(() => _exporting = true);
-    try {
-      final bytes = await OwnerApi.receiptPdf(rc.rental.id);
-      final name = 'ISYGEAR-receipt-${rc.rental.bookingCode}.pdf';
-      if (share) {
-        await Printing.sharePdf(bytes: bytes, filename: name);
-      } else {
-        await Printing.layoutPdf(onLayout: (_) async => bytes, name: name);
-      }
-    } catch (e) {
-      debugPrint('Receipt PDF failed: $e');
-      if (mounted) {
-        showTopNotice(context,
-            title: "Couldn't make the receipt PDF",
-            lines: ['Check your internet connection and try again.'],
-            type: NoticeType.error);
-      }
-    } finally {
-      if (mounted) setState(() => _exporting = false);
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final rc = _receipt;
     if (rc == null) {
       return Scaffold(
-        appBar: const AppHeader(title: 'Receipt'),
+        appBar: const AppHeader(title: 'Rental details'),
         body: Center(
           child: _failed
               ? Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Text("Couldn't load the receipt",
+                    Text("Couldn't load the rental",
                         style: inter(15, weight: FontWeight.w600)),
                     const SizedBox(height: 4),
                     Text('Check your internet connection.',
@@ -104,7 +76,7 @@ class _ReceiptScreenState extends State<ReceiptScreen> {
 
     final r = rc.rental;
     return Scaffold(
-      appBar: const AppHeader(title: 'Receipt'),
+      appBar: const AppHeader(title: 'Rental details'),
       body: RefreshIndicator(
         color: AppColors.dark,
         onRefresh: _load,
@@ -156,8 +128,7 @@ class _ReceiptScreenState extends State<ReceiptScreen> {
                 '${formatClock(r.scheduledStart)} – ${formatClock(r.scheduledEnd)} · ${r.durationLabel}'),
             if (rc.startedAt != null)
               _line('Handed over', formatClock(rc.startedAt!)),
-            if (rc.returnedAt != null)
-              _line('Returned', _returnedText(rc)),
+            if (rc.returnedAt != null) _line('Returned', _returnedText(rc)),
             const SizedBox(height: 16),
 
             // ---- Payments ----
@@ -216,19 +187,7 @@ class _ReceiptScreenState extends State<ReceiptScreen> {
             ],
 
             // ---- Same PDF receipt as the customer's ----
-            Row(
-              children: [
-                Expanded(
-                  child: _exportButton(Icons.download_outlined, 'Download',
-                      () => _export(rc, share: false)),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: _exportButton(Icons.ios_share, 'Share',
-                      () => _export(rc, share: true)),
-                ),
-              ],
-            ),
+            ReceiptPdfButtons(rentalId: r.id, bookingCode: r.bookingCode),
           ],
         ),
       ),
@@ -263,22 +222,6 @@ class _ReceiptScreenState extends State<ReceiptScreen> {
     );
   }
 
-  Widget _exportButton(IconData icon, String label, VoidCallback onTap) {
-    return SizedBox(
-      height: 48,
-      child: OutlinedButton.icon(
-        onPressed: _exporting ? null : onTap,
-        icon: Icon(icon, color: AppColors.dark),
-        label: Text(label, style: inter(15, weight: FontWeight.w600)),
-        style: OutlinedButton.styleFrom(
-          side: const BorderSide(color: AppColors.dark, width: 1.5),
-          shape:
-              RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-        ),
-      ),
-    );
-  }
-
   /// A line with a Copy button (booking code, rental ID, HitPay reference).
   Widget _copyLine(String label, String value) {
     return Row(
@@ -295,6 +238,80 @@ class _ReceiptScreenState extends State<ReceiptScreen> {
   }
 }
 
+/// Download / Share buttons for the receipt PDF: the same PDF the customer
+/// gets after paying (ReceiptPdf). Used on the receipt screen and on
+/// Rental completed (walk-ins, ADP-175).
+/// Download = print / "Save as PDF" screen. Share = share sheet
+/// (e.g. send it to a walk-in customer on WhatsApp).
+class ReceiptPdfButtons extends StatefulWidget {
+  final String rentalId;
+  final String bookingCode; // used in the file name
+  const ReceiptPdfButtons(
+      {super.key, required this.rentalId, required this.bookingCode});
+
+  @override
+  State<ReceiptPdfButtons> createState() => _ReceiptPdfButtonsState();
+}
+
+class _ReceiptPdfButtonsState extends State<ReceiptPdfButtons> {
+  bool _exporting = false; // making the PDF: buttons grey
+
+  Future<void> _export({required bool share}) async {
+    if (_exporting) return;
+    setState(() => _exporting = true);
+    try {
+      final bytes = await OwnerApi.receiptPdf(widget.rentalId);
+      final name = 'ISYGEAR-receipt-${widget.bookingCode}.pdf';
+      if (share) {
+        await Printing.sharePdf(bytes: bytes, filename: name);
+      } else {
+        await Printing.layoutPdf(onLayout: (_) async => bytes, name: name);
+      }
+    } catch (e) {
+      debugPrint('Receipt PDF failed: $e');
+      if (mounted) {
+        showTopNotice(context,
+            title: "Couldn't make the receipt PDF",
+            lines: ['Check your internet connection and try again.'],
+            type: NoticeType.error);
+      }
+    } finally {
+      if (mounted) setState(() => _exporting = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Expanded(
+          child: _button(Icons.download_outlined, 'Download receipt',
+              () => _export(share: false)),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: _button(Icons.ios_share, 'Share', () => _export(share: true)),
+        ),
+      ],
+    );
+  }
+
+  Widget _button(IconData icon, String label, VoidCallback onTap) {
+    return SizedBox(
+      height: 48,
+      child: OutlinedButton.icon(
+        onPressed: _exporting ? null : onTap,
+        icon: Icon(icon, color: AppColors.dark),
+        label: Text(label, style: inter(15, weight: FontWeight.w600)),
+        style: OutlinedButton.styleFrom(
+          side: const BorderSide(color: AppColors.dark, width: 1.5),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+        ),
+      ),
+    );
+  }
+}
+
 /// One payment: what it was for, method and time, amount and badge.
 class _PaymentRow extends StatelessWidget {
   final ReceiptPayment payment;
@@ -303,9 +320,8 @@ class _PaymentRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = payment;
-    final when = p.at == null
-        ? ''
-        : ' · ${formatDate(p.at!)}, ${formatClock(p.at!)}';
+    final when =
+        p.at == null ? '' : ' · ${formatDate(p.at!)}, ${formatClock(p.at!)}';
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [

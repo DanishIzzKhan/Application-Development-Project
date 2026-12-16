@@ -4,6 +4,7 @@ import '../models/rental.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/rental_widgets.dart';
+import 'o3e_receipt.dart';
 
 /// O6c Rental completed — shown after O6 (or O6b) ends a rental.
 /// "Back to rentals" / X returns to O3 and clears the screens in between.
@@ -44,7 +45,8 @@ class RentalCompletedScreen extends StatelessWidget {
     Navigator.of(context).popUntil((route) => route.isFirst);
   }
 
-  /// Walk-ins have no app, so the owner shows the receipt on screen.
+  /// Walk-ins have no app. Real rentals get the PDF (Download / Share,
+  /// ADP-175); this on-screen receipt is only for app-only sample rentals.
   void _showReceipt(BuildContext context) {
     showDialog<void>(
       context: context,
@@ -184,26 +186,33 @@ class RentalCompletedScreen extends StatelessWidget {
                     ),
                     const SizedBox(height: 14),
 
-                    // ---- Receipt line ----
-                    Row(
-                      children: [
-                        const Icon(Icons.receipt_long_outlined,
-                            size: 20, color: AppColors.text2),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            rental.isWalkIn
-                                ? 'Walk-in: show the receipt on screen'
-                                : 'Final receipt sent to the customer',
-                            style: inter(13, color: AppColors.text2),
+                    // ---- Receipt line (real walk-ins: buttons below) ----
+                    if (!rental.isWalkIn || !rental.fromDatabase)
+                      Row(
+                        children: [
+                          const Icon(Icons.receipt_long_outlined,
+                              size: 20, color: AppColors.text2),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              rental.isWalkIn
+                                  ? 'Walk-in: show the receipt on screen'
+                                  : 'Final receipt sent to the customer',
+                              style: inter(13, color: AppColors.text2),
+                            ),
                           ),
-                        ),
-                      ],
-                    ),
+                        ],
+                      ),
 
                     const Spacer(),
                     const SizedBox(height: 16),
-                    if (rental.isWalkIn) ...[
+                    // Walk-ins: same PDF receipt as app customers get,
+                    // made now so it includes the late charge (ADP-175).
+                    if (rental.isWalkIn && rental.fromDatabase) ...[
+                      ReceiptPdfButtons(
+                          rentalId: rental.id, bookingCode: rental.bookingCode),
+                      const SizedBox(height: 10),
+                    ] else if (rental.isWalkIn) ...[
                       SizedBox(
                         height: 52,
                         child: OutlinedButton(
