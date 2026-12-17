@@ -98,8 +98,7 @@ class _ReceiptScreenState extends State<ReceiptScreen> {
       appBar: const AppHeader(title: 'Receipt'),
       body: SafeArea(
         child: _loading
-            ? const Center(
-                child: CircularProgressIndicator(color: AppColors.dark))
+            ? const BikeLoading()
             : _error != null
                 ? Center(
                     child: Padding(
@@ -151,8 +150,8 @@ class _ReceiptScreenState extends State<ReceiptScreen> {
           padding: const EdgeInsets.all(20),
           decoration: BoxDecoration(
             color: AppColors.surface,
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: AppColors.divider, width: 1.5),
+            borderRadius: BorderRadius.circular(18),
+            boxShadow: AppColors.softShadow,
           ),
           child: Column(
             children: [
@@ -229,7 +228,7 @@ class _ReceiptScreenState extends State<ReceiptScreen> {
             style: inter(14, weight: FontWeight.w600, color: AppColors.ink)),
         style: OutlinedButton.styleFrom(
           side: const BorderSide(color: AppColors.border, width: 1.5),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
         ),
       ),
     );

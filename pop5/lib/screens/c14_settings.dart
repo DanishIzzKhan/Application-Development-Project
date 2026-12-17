@@ -4,6 +4,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../services/api.dart';
 import '../theme.dart';
+import '../widgets/app_nav.dart';
 import '../widgets/common.dart';
 import 'c1_login.dart';
 import 'c1e_reset_password.dart';
@@ -244,7 +245,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       isScrollControlled: true,
       backgroundColor: Colors.white,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
       ),
       builder: (ctx) => Padding(
         padding: EdgeInsets.fromLTRB(
@@ -325,7 +326,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       context: context,
       backgroundColor: Colors.white,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
       ),
       builder: (ctx) => SafeArea(
         child: Padding(
@@ -366,7 +367,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           'Are you sure you want to log out of your account?',
         ),
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(18),
         ),
         actions: [
           TextButton(
@@ -381,7 +382,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             child: const Text(
               'Log out',
               style: TextStyle(
-                color: Colors.red,
+                color: AppColors.red,
                 fontWeight: FontWeight.w600,
               ),
             ),
@@ -412,7 +413,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
     Navigator.of(context).pushReplacement(
       PageRouteBuilder(
         pageBuilder: (_, __, ___) => dest,
-        transitionDuration: Duration.zero,
+        transitionDuration: const Duration(milliseconds: 240),
+        transitionsBuilder: (_, a, __, child) => FadeTransition(
+          opacity: CurvedAnimation(parent: a, curve: Curves.easeOut),
+          child: child,
+        ),
       ),
     );
   }
@@ -431,9 +436,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           children: [
             Expanded(
               child: _loading
-                  ? const Center(
-                      child: CircularProgressIndicator(color: AppColors.dark),
-                    )
+                  ? const BikeLoading()
                   : ListView(
                       padding: const EdgeInsets.all(16),
                       children: [
@@ -442,7 +445,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           padding: const EdgeInsets.all(16),
                           decoration: BoxDecoration(
                             color: Colors.white,
-                            borderRadius: BorderRadius.circular(10),
+                            borderRadius: BorderRadius.circular(18),
                             border: Border.all(
                                 color: AppColors.divider, width: 1.5),
                           ),
@@ -575,7 +578,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       ],
                     ),
             ),
-            _SettingsBottomNav(
+            CustomerNavBar(
+              currentIndex: 3,
               unread: _unread,
               onSelect: _switchTab,
             ),
@@ -589,8 +593,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
     return Container(
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: AppColors.divider, width: 1.5),
+        borderRadius: BorderRadius.circular(18),
+        boxShadow: AppColors.softShadow,
       ),
       child: Column(
         children: [
@@ -660,82 +664,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
             trackOutlineColor: WidgetStateProperty.all(Colors.transparent),
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _SettingsBottomNav extends StatelessWidget {
-  final int unread;
-  final ValueChanged<int> onSelect;
-
-  const _SettingsBottomNav({
-    required this.unread,
-    required this.onSelect,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      height: 64,
-      decoration: const BoxDecoration(
-        color: Colors.white,
-        border: Border(top: BorderSide(color: AppColors.divider, width: 1.5)),
-      ),
-      child: Row(
-        children: [
-          _item(Icons.pedal_bike, 'Rent', 0),
-          _item(Icons.receipt_long_outlined, 'My rentals', 1),
-          _item(Icons.notifications_none, 'Notifications', 2, badge: unread),
-          _item(Icons.settings, 'Settings', 3),
-        ],
-      ),
-    );
-  }
-
-  Widget _item(IconData icon, String label, int index, {int badge = 0}) {
-    final current = index == 3;
-    final color = current ? AppColors.ink : AppColors.hint;
-    return Expanded(
-      child: InkWell(
-        onTap: () => onSelect(index),
-        child: Stack(
-          alignment: Alignment.center,
-          children: [
-            Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(icon, size: 22, color: color),
-                const SizedBox(height: 3),
-                Text(
-                  label,
-                  style: inter(11,
-                      weight: current ? FontWeight.w700 : FontWeight.w400,
-                      color: color),
-                ),
-              ],
-            ),
-            if (badge > 0)
-              Positioned(
-                top: 8,
-                left: 53,
-                child: Container(
-                  width: 18,
-                  height: 18,
-                  alignment: Alignment.center,
-                  decoration: const BoxDecoration(
-                    color: AppColors.ink,
-                    shape: BoxShape.circle,
-                  ),
-                  child: Text(
-                    '$badge',
-                    style:
-                        inter(10, weight: FontWeight.w700, color: Colors.white),
-                  ),
-                ),
-              ),
-          ],
-        ),
       ),
     );
   }

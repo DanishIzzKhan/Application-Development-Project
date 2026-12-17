@@ -108,7 +108,7 @@ class _BookVehicleScreenState extends State<BookVehicleScreen> {
             TextSpan(
                 text: ' *',
                 style: inter(14,
-                    weight: FontWeight.w600, color: Colors.red.shade700)),
+                    weight: FontWeight.w600, color: AppColors.red)),
           ],
         ),
       );
@@ -156,7 +156,7 @@ class _BookVehicleScreenState extends State<BookVehicleScreen> {
                   height: 48,
                   padding: const EdgeInsets.symmetric(horizontal: 12),
                   decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(8),
+                    borderRadius: BorderRadius.circular(14),
                     border: Border.all(color: AppColors.border, width: 1.5),
                   ),
                   child: Row(
@@ -217,8 +217,8 @@ class _BookVehicleScreenState extends State<BookVehicleScreen> {
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
                 color: AppColors.surface,
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: AppColors.divider, width: 1.5),
+                borderRadius: BorderRadius.circular(18),
+                boxShadow: AppColors.softShadow,
               ),
               child: Row(
                 children: [
@@ -281,7 +281,7 @@ class _BookVehicleScreenState extends State<BookVehicleScreen> {
         alignment: Alignment.center,
         decoration: BoxDecoration(
           color: selected ? AppColors.dark : Colors.white,
-          borderRadius: BorderRadius.circular(8),
+          borderRadius: BorderRadius.circular(14),
           border: Border.all(
               color: selected ? AppColors.dark : AppColors.border, width: 1.5),
         ),
@@ -304,7 +304,7 @@ class _BookVehicleScreenState extends State<BookVehicleScreen> {
           alignment: Alignment.center,
           decoration: BoxDecoration(
             color: Colors.white,
-            borderRadius: BorderRadius.circular(8),
+            borderRadius: BorderRadius.circular(14),
             border: Border.all(color: AppColors.dark, width: 1.5),
           ),
           child: Text(symbol, style: inter(22)),

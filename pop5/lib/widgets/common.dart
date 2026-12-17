@@ -1,11 +1,20 @@
 import 'package:flutter/material.dart';
 
+import 'package:flutter/services.dart';
+
 import '../theme.dart';
+import 'motion.dart';
+
+export 'bike_loader.dart';
+export 'motion.dart';
 
 void showToast(BuildContext context, String message) {
   ScaffoldMessenger.of(context)
     ..hideCurrentSnackBar()
-    ..showSnackBar(SnackBar(content: Text(message)));
+    ..showSnackBar(SnackBar(
+      content: Text(message),
+      margin: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+    ));
 }
 
 /// Top floating red-bordered validation alert matching the wireframe style.
@@ -40,13 +49,14 @@ void showTopErrorAlert(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
             decoration: BoxDecoration(
               color: Colors.white,
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: errorRed, width: 1.3),
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(
+                  color: errorRed.withValues(alpha: 0.35), width: 1.2),
               boxShadow: [
                 BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.08),
-                  blurRadius: 10,
-                  offset: const Offset(0, 4),
+                  color: errorRed.withValues(alpha: 0.18),
+                  blurRadius: 24,
+                  offset: const Offset(0, 8),
                 ),
               ],
             ),
@@ -96,7 +106,7 @@ void showTopErrorAlert(
   Future.delayed(const Duration(seconds: 3), removeEntry);
 }
 
-/// Header used by C2, C2b, C3, C5: 60px, bottom border, optional back arrow.
+/// Header used by most screens: large bold title, round back chip, no border.
 class AppHeader extends StatelessWidget implements PreferredSizeWidget {
   final String title;
   final String? trailing;
@@ -116,42 +126,58 @@ class AppHeader extends StatelessWidget implements PreferredSizeWidget {
   Widget build(BuildContext context) {
     return AppBar(
       toolbarHeight: 60,
+      backgroundColor: AppColors.bg,
       automaticallyImplyLeading: false,
-      titleSpacing: showBack ? 0 : 16,
-      leadingWidth: showBack ? 52 : 0,
+      titleSpacing: showBack ? 4 : 20,
+      leadingWidth: showBack ? 64 : 0,
       leading: showBack
-          ? IconButton(
-              icon: const Icon(Icons.arrow_back, color: AppColors.ink),
-              onPressed: () => Navigator.of(context).maybePop(),
+          ? Padding(
+              padding: const EdgeInsets.only(left: 16, top: 10, bottom: 10),
+              child: Pressable(
+                onTap: () => Navigator.of(context).maybePop(),
+                child: Container(
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    shape: BoxShape.circle,
+                    boxShadow: AppColors.softShadow,
+                  ),
+                  child: const Icon(Icons.arrow_back_ios_new_rounded,
+                      size: 16, color: AppColors.ink),
+                ),
+              ),
             )
           : null,
-      title: Text(title, style: inter(20, weight: FontWeight.w700)),
+      title: Text(title, style: inter(21, weight: FontWeight.w800)),
       actions: [
         if (trailing != null)
           Padding(
             padding: const EdgeInsets.only(right: 16),
             child: Center(
-              child: Text(trailing!,
-                  style: inter(14,
-                      weight: FontWeight.w600, color: AppColors.text2)),
+              child: Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                decoration: BoxDecoration(
+                  color: AppColors.tealSoft,
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Text(trailing!,
+                    style: inter(12.5,
+                        weight: FontWeight.w700, color: AppColors.teal)),
+              ),
             ),
           ),
       ],
       bottom: const PreferredSize(
         preferredSize: Size.fromHeight(1.5),
-        child: SizedBox(
-          height: 1.5,
-          width: double.infinity,
-          child: ColoredBox(color: AppColors.divider),
-        ),
+        child: SizedBox(height: 1.5, width: double.infinity),
       ),
     );
   }
 }
 
-OutlineInputBorder _border(Color c) => OutlineInputBorder(
-      borderRadius: BorderRadius.circular(8),
-      borderSide: BorderSide(color: c, width: 1.5),
+OutlineInputBorder _border(Color c, [double w = 1.2]) => OutlineInputBorder(
+      borderRadius: BorderRadius.circular(16),
+      borderSide: BorderSide(color: c, width: w),
     );
 
 /// Label above a 48px outlined input, as in the wireframe.
@@ -180,8 +206,8 @@ class AppField extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(label, style: inter(14, weight: FontWeight.w600)),
-        const SizedBox(height: 6),
+        Text(label, style: inter(13.5, weight: FontWeight.w700)),
+        const SizedBox(height: 8),
         TextFormField(
           controller: controller,
           obscureText: obscure,
@@ -192,12 +218,15 @@ class AppField extends StatelessWidget {
           decoration: InputDecoration(
             hintText: hint,
             hintStyle: inter(15, color: AppColors.hint),
+            filled: true,
+            fillColor: Colors.white,
             contentPadding:
-                const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
-            enabledBorder: _border(AppColors.border),
-            focusedBorder: _border(AppColors.ink),
-            errorBorder: _border(Colors.red.shade700),
-            focusedErrorBorder: _border(Colors.red.shade700),
+                const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+            enabledBorder: _border(AppColors.divider),
+            border: _border(AppColors.divider),
+            focusedBorder: _border(AppColors.teal, 1.8),
+            errorBorder: _border(AppColors.red),
+            focusedErrorBorder: _border(AppColors.red, 1.8),
           ),
         ),
       ],
@@ -219,25 +248,43 @@ class PrimaryButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      height: 52,
-      width: double.infinity,
-      child: FilledButton(
-        onPressed: loading ? null : onPressed,
-        style: FilledButton.styleFrom(
-          backgroundColor: AppColors.dark,
-          disabledBackgroundColor: AppColors.dark.withValues(alpha: 0.6),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+    final enabled = onPressed != null && !loading;
+    return Pressable(
+      onTap: enabled ? onPressed : null,
+      child: AnimatedOpacity(
+        duration: const Duration(milliseconds: 200),
+        opacity: onPressed == null ? 0.5 : 1,
+        child: Container(
+          height: 54,
+          width: double.infinity,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            gradient: AppColors.buttonGradient,
+            borderRadius: BorderRadius.circular(18),
+            boxShadow: [
+              BoxShadow(
+                color: AppColors.teal.withValues(alpha: 0.32),
+                blurRadius: 18,
+                offset: const Offset(0, 8),
+              ),
+            ],
+          ),
+          child: AnimatedSwitcher(
+            duration: const Duration(milliseconds: 200),
+            child: loading
+                ? const SizedBox(
+                    key: ValueKey('l'),
+                    width: 22,
+                    height: 22,
+                    child: CircularProgressIndicator(
+                        strokeWidth: 2.5, color: Colors.white),
+                  )
+                : Text(label,
+                    key: const ValueKey('t'),
+                    style: inter(15.5,
+                        weight: FontWeight.w700, color: Colors.white)),
+          ),
         ),
-        child: loading
-            ? const SizedBox(
-                width: 22,
-                height: 22,
-                child: CircularProgressIndicator(
-                    strokeWidth: 2.5, color: Colors.white),
-              )
-            : Text(label,
-                style: inter(15, weight: FontWeight.w600, color: Colors.white)),
       ),
     );
   }
@@ -257,8 +304,12 @@ class AppCheckRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return InkWell(
-      onTap: () => onChanged(!value),
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () {
+        HapticFeedback.selectionClick();
+        onChanged(!value);
+      },
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -268,16 +319,16 @@ class AppCheckRow extends StatelessWidget {
             child: Checkbox(
               value: value,
               onChanged: (v) => onChanged(v ?? false),
-              activeColor: AppColors.dark,
+              activeColor: AppColors.teal,
               materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
               visualDensity: VisualDensity.compact,
               shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(4)),
-              side: const BorderSide(color: AppColors.dark, width: 1.5),
+                  borderRadius: BorderRadius.circular(6)),
+              side: const BorderSide(color: AppColors.teal, width: 1.5),
             ),
           ),
           const SizedBox(width: 10),
-          Expanded(child: Text(text, style: inter(13))),
+          Expanded(child: Text(text, style: inter(13, color: AppColors.text2))),
         ],
       ),
     );
@@ -299,6 +350,9 @@ class FormScroll extends StatelessWidget {
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, box) => SingleChildScrollView(
+        physics: const BouncingScrollPhysics(
+            parent: AlwaysScrollableScrollPhysics()),
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
         padding: padding,
         child: ConstrainedBox(
           constraints:
@@ -326,7 +380,7 @@ class DashedBox extends StatelessWidget {
     super.key,
     this.width,
     this.height,
-    this.radius = 10,
+    this.radius = 16,
     this.child,
   });
 
@@ -351,7 +405,7 @@ class _DashPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final paint = Paint()
-      ..color = AppColors.border
+      ..color = AppColors.teal.withValues(alpha: 0.55)
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1.5;
     final rrect =
@@ -377,3 +431,6 @@ String formatDateTime(DateTime t) {
   String two(int n) => n.toString().padLeft(2, '0');
   return '${two(t.day)}/${two(t.month)}/${t.year}  $h12:${two(t.minute)} $ampm';
 }
+
+
+

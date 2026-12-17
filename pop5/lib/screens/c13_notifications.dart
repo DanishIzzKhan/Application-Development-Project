@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../theme.dart';
+import '../widgets/app_nav.dart';
 import '../widgets/common.dart';
 import 'c3_vehicles.dart';
 import 'c8_receipt.dart';
@@ -178,7 +179,11 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     Navigator.of(context).pushReplacement(
       PageRouteBuilder(
         pageBuilder: (_, __, ___) => dest,
-        transitionDuration: Duration.zero,
+        transitionDuration: const Duration(milliseconds: 240),
+        transitionsBuilder: (_, a, __, child) => FadeTransition(
+          opacity: CurvedAnimation(parent: a, curve: Curves.easeOut),
+          child: child,
+        ),
       ),
     );
   }
@@ -231,9 +236,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
               child: RefreshIndicator(
                 onRefresh: _load,
                 child: _loading
-                    ? const Center(
-                        child: CircularProgressIndicator(color: AppColors.dark),
-                      )
+                    ? const BikeLoading()
                     : _error != null
                         ? ListView(
                             children: [
@@ -335,7 +338,8 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                               ),
               ),
             ),
-            _NotificationsBottomNav(
+            CustomerNavBar(
+              currentIndex: 2,
               unread: unreadCount,
               onSelect: _switchTab,
             ),
@@ -346,78 +350,3 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
   }
 }
 
-class _NotificationsBottomNav extends StatelessWidget {
-  final int unread;
-  final ValueChanged<int> onSelect;
-
-  const _NotificationsBottomNav({
-    required this.unread,
-    required this.onSelect,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      height: 64,
-      decoration: const BoxDecoration(
-        color: Colors.white,
-        border: Border(top: BorderSide(color: AppColors.divider, width: 1.5)),
-      ),
-      child: Row(
-        children: [
-          _item(Icons.pedal_bike, 'Rent', 0),
-          _item(Icons.receipt_long_outlined, 'My rentals', 1),
-          _item(Icons.notifications, 'Notifications', 2, badge: unread),
-          _item(Icons.settings_outlined, 'Settings', 3),
-        ],
-      ),
-    );
-  }
-
-  Widget _item(IconData icon, String label, int index, {int badge = 0}) {
-    final current = index == 2;
-    final color = current ? AppColors.ink : AppColors.hint;
-    return Expanded(
-      child: InkWell(
-        onTap: () => onSelect(index),
-        child: Stack(
-          alignment: Alignment.center,
-          children: [
-            Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(icon, size: 22, color: color),
-                const SizedBox(height: 3),
-                Text(
-                  label,
-                  style: inter(11,
-                      weight: current ? FontWeight.w700 : FontWeight.w400,
-                      color: color),
-                ),
-              ],
-            ),
-            if (badge > 0)
-              Positioned(
-                top: 8,
-                left: 53,
-                child: Container(
-                  width: 18,
-                  height: 18,
-                  alignment: Alignment.center,
-                  decoration: const BoxDecoration(
-                    color: AppColors.ink,
-                    shape: BoxShape.circle,
-                  ),
-                  child: Text(
-                    '$badge',
-                    style:
-                        inter(10, weight: FontWeight.w700, color: Colors.white),
-                  ),
-                ),
-              ),
-          ],
-        ),
-      ),
-    );
-  }
-}

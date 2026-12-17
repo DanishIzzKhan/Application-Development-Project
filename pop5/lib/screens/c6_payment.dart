@@ -170,8 +170,8 @@ class _PaymentScreenState extends State<PaymentScreen> {
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: AppColors.divider, width: 1.5),
+        borderRadius: BorderRadius.circular(18),
+        boxShadow: AppColors.softShadow,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -229,37 +229,51 @@ class _PayOption extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
+    final online = title.toLowerCase().contains('online');
+    return Pressable(
       onTap: onTap,
-      behavior: HitTestBehavior.opaque,
-      child: Container(
-        padding: const EdgeInsets.all(12),
+      scale: 0.98,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 240),
+        curve: Curves.easeOutCubic,
+        padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(10),
+          color: selected ? AppColors.tealSoft : Colors.white,
+          borderRadius: BorderRadius.circular(20),
           border: Border.all(
-            color: selected ? AppColors.dark : AppColors.border,
-            width: selected ? 2 : 1.5,
+            color: selected ? AppColors.teal : Colors.transparent,
+            width: 2,
           ),
+          boxShadow: AppColors.softShadow,
         ),
         child: Row(
           children: [
-            Icon(
-              selected
-                  ? Icons.radio_button_checked
-                  : Icons.radio_button_unchecked,
-              size: 22,
-              color: selected ? AppColors.dark : AppColors.border,
+            IconTile(
+              icon: online ? Icons.credit_card_rounded : Icons.payments_rounded,
+              color: online ? AppColors.blue : AppColors.orange,
+              background: online ? AppColors.blueSoft : AppColors.orangeSoft,
             ),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(title, style: inter(15, weight: FontWeight.w600)),
+                  Text(title, style: inter(15, weight: FontWeight.w800)),
                   const SizedBox(height: 2),
                   Text(subtitle, style: inter(12, color: AppColors.text2)),
                 ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            AnimatedSwitcher(
+              duration: const Duration(milliseconds: 220),
+              child: Icon(
+                selected
+                    ? Icons.check_circle_rounded
+                    : Icons.radio_button_unchecked,
+                key: ValueKey(selected),
+                size: 24,
+                color: selected ? AppColors.teal : AppColors.border,
               ),
             ),
           ],

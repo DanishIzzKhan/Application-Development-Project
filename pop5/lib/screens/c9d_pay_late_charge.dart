@@ -63,7 +63,7 @@ class _PayLateChargeScreenState extends State<PayLateChargeScreen> {
       appBar: const AppHeader(title: 'Pay late charge'),
       body: SafeArea(
         child: _loading
-            ? const Center(child: CircularProgressIndicator())
+            ? const BikeLoading()
             : r == null
                 ? Center(
                     child: Column(
@@ -110,7 +110,7 @@ class _PayLateChargeScreenState extends State<PayLateChargeScreen> {
           padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
             color: AppColors.surface,
-            borderRadius: BorderRadius.circular(10),
+            borderRadius: BorderRadius.circular(18),
             border: Border.all(color: AppColors.dark, width: 2),
           ),
           child: Row(
@@ -131,8 +131,8 @@ class _PayLateChargeScreenState extends State<PayLateChargeScreen> {
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
             color: Colors.white,
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(color: AppColors.divider, width: 1.5),
+            borderRadius: BorderRadius.circular(18),
+            boxShadow: AppColors.softShadow,
           ),
           child: Column(
             children: [
@@ -178,7 +178,7 @@ class _PayLateChargeScreenState extends State<PayLateChargeScreen> {
         padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(
           color: Colors.white,
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: BorderRadius.circular(18),
           border: Border.all(
             color: selected ? AppColors.dark : AppColors.border,
             width: selected ? 2 : 1.5,

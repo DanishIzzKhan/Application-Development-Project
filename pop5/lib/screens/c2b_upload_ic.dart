@@ -174,7 +174,7 @@ class _UploadBox extends StatelessWidget {
         height: 100,
         child: bytes != null
             ? ClipRRect(
-                borderRadius: BorderRadius.circular(9),
+                borderRadius: BorderRadius.circular(14),
                 child: SizedBox.expand(
                     child: Image.memory(bytes!, fit: BoxFit.cover)),
               )

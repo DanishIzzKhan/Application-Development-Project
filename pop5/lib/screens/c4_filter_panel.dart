@@ -18,7 +18,7 @@ Future<VehicleFilter?> showFilterPanel(
     backgroundColor: Colors.white,
     isScrollControlled: true,
     shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+      borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
     ),
     builder: (_) => _FilterPanel(initial: current, types: types),
   );

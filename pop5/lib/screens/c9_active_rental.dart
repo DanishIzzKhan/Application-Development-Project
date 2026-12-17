@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../models/active_rental.dart';
 import '../services/api.dart';
 import '../theme.dart';
+import '../widgets/app_nav.dart';
 import '../widgets/common.dart';
 import 'c3_vehicles.dart';
 import 'c8_receipt.dart';
@@ -153,11 +154,12 @@ class _ActiveRentalScreenState extends State<ActiveRentalScreen> {
     return Scaffold(
       appBar: AppHeader(title: r?.vehicleName ?? 'Rental', showBack: false),
       bottomNavigationBar: SafeArea(
-        child: _NavBar(unread: _unread, onSelect: _openTab),
+        child: CustomerNavBar(
+            currentIndex: 1, unread: _unread, onSelect: _openTab),
       ),
       body: SafeArea(
         child: _loading && r == null
-            ? const Center(child: CircularProgressIndicator())
+            ? const BikeLoading()
             : r == null
                 ? Center(
                     child: Column(
@@ -199,17 +201,20 @@ class _ActiveRentalScreenState extends State<ActiveRentalScreen> {
         if (returned)
           _banner(Icons.check_circle_outline,
               'Vehicle returned at ${clockLabel(r.actualEnd!)}.',
-              ' The shop is checking it and will end your rental.')
+              ' The shop is checking it and will end your rental.',
+              AppColors.green, AppColors.greenSoft)
         else if (overdue)
           _banner(Icons.warning_amber_rounded, 'Overdue.',
-              ' Please return the vehicle to the shop now.')
+              ' Please return the vehicle to the shop now.',
+              AppColors.red, AppColors.redSoft)
         else if (tenMin)
           _banner(Icons.timer_outlined,
               '$minsLeft minute${minsLeft == 1 ? '' : 's'} left.',
-              ' Head back to the shop or extend now.')
+              ' Head back to the shop or extend now.',
+              AppColors.amber, AppColors.amberSoft)
         else if (_nearBoundary)
           _banner(Icons.location_on_outlined, 'Near the park boundary.',
-              ' Please turn back.'),
+              ' Please turn back.', AppColors.orange, AppColors.orangeSoft),
         if (returned || overdue || tenMin || _nearBoundary)
           const SizedBox(height: 14),
 
@@ -219,15 +224,30 @@ class _ActiveRentalScreenState extends State<ActiveRentalScreen> {
             width: 190,
             height: 190,
             child: CustomPaint(
-              painter: _RingPainter(fraction: fraction, dashed: overdue),
+              painter: _RingPainter(
+                  fraction: fraction,
+                  dashed: overdue,
+                  color: overdue
+                      ? AppColors.red
+                      : tenMin
+                          ? AppColors.amber
+                          : AppColors.teal),
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Icon(overdue ? Icons.warning_amber_rounded : Icons.timer_outlined,
-                      size: 26),
+                  Icon(
+                      overdue
+                          ? Icons.warning_amber_rounded
+                          : Icons.timer_outlined,
+                      size: 26,
+                      color: overdue
+                          ? AppColors.red
+                          : tenMin
+                              ? AppColors.amber
+                              : AppColors.teal),
                   const SizedBox(height: 6),
                   Text(overdue ? '+${_hms(lateBy)}' : _hms(left),
-                      style: inter(overdue ? 26 : 32, weight: FontWeight.w700)),
+                      style: inter(overdue ? 26 : 32, weight: FontWeight.w800)),
                   const SizedBox(height: 4),
                   Text(overdue ? 'overdue' : 'remaining',
                       style: inter(13, color: AppColors.text2)),
@@ -248,8 +268,8 @@ class _ActiveRentalScreenState extends State<ActiveRentalScreen> {
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
               color: Colors.white,
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: AppColors.dark, width: 2),
+              borderRadius: BorderRadius.circular(18),
+              boxShadow: AppColors.softShadow,
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -360,38 +380,48 @@ class _ActiveRentalScreenState extends State<ActiveRentalScreen> {
 
   ButtonStyle get _outlinedStyle => OutlinedButton.styleFrom(
         side: const BorderSide(color: AppColors.dark, width: 1.5),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
       );
 
   ButtonStyle get _filledStyle => FilledButton.styleFrom(
         backgroundColor: AppColors.dark,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
       );
 
-  Widget _banner(IconData icon, String bold, String rest) {
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: AppColors.dark, width: 2),
-      ),
-      child: Row(
-        children: [
-          Icon(icon, size: 20),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text.rich(
-              TextSpan(
-                style: inter(14),
-                children: [
-                  TextSpan(text: bold, style: inter(14, weight: FontWeight.w700)),
-                  TextSpan(text: rest),
-                ],
+  Widget _banner(IconData icon, String bold, String rest, Color tint, Color soft) {
+    return FadeSlideIn(
+      child: Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: soft,
+          borderRadius: BorderRadius.circular(18),
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 36,
+              height: 36,
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Icon(icon, size: 20, color: tint),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text.rich(
+                TextSpan(
+                  style: inter(13.5, color: AppColors.ink),
+                  children: [
+                    TextSpan(
+                        text: bold, style: inter(13.5, weight: FontWeight.w800)),
+                    TextSpan(text: rest),
+                  ],
+                ),
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -445,7 +475,9 @@ class _ActiveRentalScreenState extends State<ActiveRentalScreen> {
 class _RingPainter extends CustomPainter {
   final double fraction;
   final bool dashed;
-  _RingPainter({required this.fraction, required this.dashed});
+  final Color color;
+  _RingPainter(
+      {required this.fraction, required this.dashed, required this.color});
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -457,11 +489,12 @@ class _RingPainter extends CustomPainter {
     final track = Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = stroke
-      ..color = const Color(0xFFE5E5E5);
+      ..color = AppColors.divider;
     final arc = Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = stroke
-      ..color = AppColors.dark;
+      ..strokeCap = dashed ? StrokeCap.butt : StrokeCap.round
+      ..color = color;
 
     canvas.drawArc(rect, 0, 2 * math.pi, false, track);
     if (dashed) {
@@ -477,7 +510,7 @@ class _RingPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _RingPainter old) =>
-      old.fraction != fraction || old.dashed != dashed;
+      old.fraction != fraction || old.dashed != dashed || old.color != color;
 }
 
 /// Dashed rounded outline (the park boundary on the map placeholder).
@@ -508,69 +541,3 @@ class _DashedOutline extends CustomPainter {
   bool shouldRepaint(covariant _DashedOutline old) => old.radius != radius;
 }
 
-class _NavBar extends StatelessWidget {
-  final int unread;
-  final ValueChanged<int> onSelect;
-  const _NavBar({required this.unread, required this.onSelect});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      height: 64,
-      decoration: const BoxDecoration(
-        color: Colors.white,
-        border: Border(top: BorderSide(color: AppColors.divider, width: 1.5)),
-      ),
-      child: Row(
-        children: [
-          _item(Icons.pedal_bike, 'Rent', 0, false),
-          _item(Icons.receipt_long_outlined, 'My rentals', 1, true),
-          _item(Icons.notifications_none, 'Notifications', 2, false,
-              badge: unread),
-          _item(Icons.settings_outlined, 'Settings', 3, false),
-        ],
-      ),
-    );
-  }
-
-  Widget _item(IconData icon, String label, int index, bool current,
-      {int badge = 0}) {
-    final color = current ? AppColors.ink : AppColors.hint;
-    return Expanded(
-      child: InkWell(
-        onTap: () => onSelect(index),
-        child: Stack(
-          alignment: Alignment.center,
-          children: [
-            Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(icon, size: 22, color: color),
-                const SizedBox(height: 3),
-                Text(label,
-                    style: inter(11,
-                        weight: current ? FontWeight.w700 : FontWeight.w400,
-                        color: color)),
-              ],
-            ),
-            if (badge > 0)
-              Positioned(
-                top: 8,
-                left: 53,
-                child: Container(
-                  width: 18,
-                  height: 18,
-                  alignment: Alignment.center,
-                  decoration: const BoxDecoration(
-                      color: AppColors.ink, shape: BoxShape.circle),
-                  child: Text('$badge',
-                      style: inter(10,
-                          weight: FontWeight.w700, color: Colors.white)),
-                ),
-              ),
-          ],
-        ),
-      ),
-    );
-  }
-}

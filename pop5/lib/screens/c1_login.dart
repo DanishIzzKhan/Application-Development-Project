@@ -5,8 +5,6 @@ import '../services/api.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import 'c2_create_account.dart';
-import 'role_gate.dart';
-import 'c3_vehicles.dart';
 import 'c1c_forgot_password.dart';
 import 'role_gate.dart';
 
@@ -56,83 +54,126 @@ class _LoginScreenState extends State<LoginScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(28, 48, 28, 24),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const SizedBox(height: 40),
-              Center(
-                child: DashedBox(
-                  width: 88,
-                  height: 88,
-                  child: Text('LOGO',
-                      style: inter(12, color: AppColors.text2)),
-                ),
+      body: SingleChildScrollView(
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // Gradient hero with the riding bicycle
+            Container(
+              padding: EdgeInsets.fromLTRB(
+                  28, MediaQuery.of(context).padding.top + 36, 28, 44),
+              decoration: const BoxDecoration(
+                gradient: AppColors.heroGradient,
+                borderRadius:
+                    BorderRadius.vertical(bottom: Radius.circular(36)),
               ),
-              const SizedBox(height: 10),
-              Text('ISYGEAR Rentals',
-                  textAlign: TextAlign.center,
-                  style: inter(24, weight: FontWeight.w700)),
-              const SizedBox(height: 10),
-              Text('Bicycle and scooter rental at Kulai Park',
-                  textAlign: TextAlign.center,
-                  style: inter(14, color: AppColors.text2)),
-              const SizedBox(height: 36),
-              AppField(
-                label: 'Phone number or email',
-                hint: 'e.g. 012-345 6789',
-                controller: _id,
-                keyboardType: TextInputType.emailAddress,
-                textInputAction: TextInputAction.next,
-                
-              ),
-              const SizedBox(height: 16),
-              AppField(
-                label: 'Password',
-                hint: '••••••••',
-                controller: _password,
-                obscure: true,
-                textInputAction: TextInputAction.done,
-              ),
-              const SizedBox(height: 16),
-              Align(
-                alignment: Alignment.centerRight,
-                child: GestureDetector(
-                onTap: () => Navigator.of(context).push(
-                    MaterialPageRoute(
-                      builder: (_) => const ForgotPasswordScreen(),
+              child: Column(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 22, vertical: 14),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(28),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: 0.18),
+                          blurRadius: 24,
+                          offset: const Offset(0, 10),
+                        ),
+                      ],
                     ),
+                    child: const BikeLoader(size: 120),
                   ),
-                  child: Text(
-                    'Forgot password?',
-                    style: inter(14, weight: FontWeight.w600),
-                  ),
+                  const SizedBox(height: 22),
+                  Text('ISYGEAR Rentals',
+                      textAlign: TextAlign.center,
+                      style: inter(28,
+                          weight: FontWeight.w800, color: Colors.white)),
+                  const SizedBox(height: 6),
+                  Text('Bicycle and scooter rental at Kulai Park',
+                      textAlign: TextAlign.center,
+                      style: inter(14,
+                          weight: FontWeight.w500,
+                          color: Colors.white.withValues(alpha: 0.85))),
+                ],
+              ),
+            ),
+            FadeSlideIn(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(24, 28, 24, 24),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text('Welcome back',
+                        style: inter(22, weight: FontWeight.w800)),
+                    const SizedBox(height: 4),
+                    Text('Log in to book your next ride.',
+                        style: inter(14, color: AppColors.text2)),
+                    const SizedBox(height: 24),
+                    AppField(
+                      label: 'Phone number or email',
+                      hint: 'e.g. 012-345 6789',
+                      controller: _id,
+                      keyboardType: TextInputType.emailAddress,
+                      textInputAction: TextInputAction.next,
+                    ),
+                    const SizedBox(height: 16),
+                    AppField(
+                      label: 'Password',
+                      hint: '••••••••',
+                      controller: _password,
+                      obscure: true,
+                      textInputAction: TextInputAction.done,
+                    ),
+                    const SizedBox(height: 14),
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: Pressable(
+                        onTap: () => Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (_) => const ForgotPasswordScreen(),
+                          ),
+                        ),
+                        child: Text(
+                          'Forgot password?',
+                          style: inter(13.5,
+                              weight: FontWeight.w700, color: AppColors.teal),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 22),
+                    PrimaryButton(
+                        label: 'Log in', loading: _loading, onPressed: _login),
+                    const SizedBox(height: 20),
+                    Pressable(
+                      onTap: () => Navigator.of(context).push(
+                          MaterialPageRoute(
+                              builder: (_) => const CreateAccountScreen())),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 8),
+                        child: Text.rich(
+                          TextSpan(
+                            style: inter(14, color: AppColors.text2),
+                            children: [
+                              const TextSpan(text: 'New customer? '),
+                              TextSpan(
+                                  text: 'Create an account',
+                                  style: inter(14,
+                                      weight: FontWeight.w700,
+                                      color: AppColors.teal)),
+                            ],
+                          ),
+                          textAlign: TextAlign.center,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
-
-              const SizedBox(height: 16),
-              PrimaryButton(label: 'Log in', loading: _loading, onPressed: _login),
-              const SizedBox(height: 16),
-              GestureDetector(
-                onTap: () => Navigator.of(context).push(MaterialPageRoute(
-                    builder: (_) => const CreateAccountScreen())),
-                child: Text.rich(
-                  TextSpan(
-                    style: inter(14, color: AppColors.text2),
-                    children: [
-                      const TextSpan(text: 'New customer? '),
-                      TextSpan(
-                          text: 'Create an account',
-                          style: inter(14, weight: FontWeight.w600)),
-                    ],
-                  ),
-                  textAlign: TextAlign.center,
-                ),
-              ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );

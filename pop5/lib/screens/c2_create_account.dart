@@ -164,7 +164,7 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
                             side: const BorderSide(
                                 color: AppColors.dark, width: 1.5),
                             shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(8)),
+                                borderRadius: BorderRadius.circular(14)),
                             padding: const EdgeInsets.symmetric(horizontal: 14),
                           ),
                           child: Text('Send code',

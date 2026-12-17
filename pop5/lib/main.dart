@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'config.dart';
@@ -8,6 +9,11 @@ import 'theme.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
+    statusBarColor: Colors.transparent,
+    statusBarIconBrightness: Brightness.dark,
+    statusBarBrightness: Brightness.light,
+  ));
 
   var signedIn = false;
   try {
@@ -34,6 +40,7 @@ class IsygearApp extends StatelessWidget {
       title: 'ISYGEAR Rentals',
       debugShowCheckedModeBanner: false,
       theme: buildTheme(),
+      scrollBehavior: const IosScrollBehavior(),
       // Already signed in -> RoleGate decides owner app or C3.
       home: startSignedIn ? const RoleGate() : const LoginScreen(),
     );
