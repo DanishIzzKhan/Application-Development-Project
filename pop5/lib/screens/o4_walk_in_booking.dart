@@ -10,6 +10,7 @@ import '../models/vehicle.dart';
 import '../services/owner_api.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import '../widgets/friendly_error.dart';
 import '../widgets/rental_widgets.dart';
 
 /// O4 Walk-in booking — opened from "+ Walk-in" on O3.
@@ -154,7 +155,7 @@ class _WalkInBookingScreenState extends State<WalkInBookingScreen> {
         );
       } on PostgrestException catch (e) {
         // e.g. "This vehicle is already booked for that time."
-        _failed([e.message]);
+        _failed([friendlyError(e)]);
         return;
       } catch (e) {
         debugPrint('Walk-in failed: $e');
@@ -184,8 +185,8 @@ class _WalkInBookingScreenState extends State<WalkInBookingScreen> {
       context: context,
       barrierDismissible: false,
       builder: (ctx) => AlertDialog(
-        backgroundColor: Colors.white,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        backgroundColor: AppColors.bg,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
         title: Text('Booking created',
             textAlign: TextAlign.center,
             style: inter(18, weight: FontWeight.w700)),
@@ -364,7 +365,7 @@ class _WalkInBookingScreenState extends State<WalkInBookingScreen> {
 }
 
 OutlineInputBorder _border(Color c) => OutlineInputBorder(
-      borderRadius: BorderRadius.circular(8),
+      borderRadius: BorderRadius.circular(14),
       borderSide: BorderSide(color: c, width: 1.5),
     );
 
@@ -388,7 +389,7 @@ class _IcPhotoBox extends StatelessWidget {
                 children: [
                   Positioned.fill(
                     child: ClipRRect(
-                      borderRadius: BorderRadius.circular(9),
+                      borderRadius: BorderRadius.circular(14),
                       child: Image.memory(photo!, fit: BoxFit.cover),
                     ),
                   ),

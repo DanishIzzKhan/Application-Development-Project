@@ -245,7 +245,7 @@ class _ScanBookingScreenState extends State<ScanBookingScreen> {
       width: 300,
       height: 300,
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(28),
         child: Stack(
           fit: StackFit.expand,
           children: [
@@ -293,7 +293,7 @@ class _ScanBookingScreenState extends State<ScanBookingScreen> {
                 style: OutlinedButton.styleFrom(
                   side: const BorderSide(color: Colors.white70),
                   shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(8)),
+                      borderRadius: BorderRadius.circular(14)),
                 ),
                 child: Text('Try again',
                     style: inter(14,
@@ -312,7 +312,7 @@ class _ScanBookingScreenState extends State<ScanBookingScreen> {
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(18),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -379,7 +379,7 @@ class _ScanBookingScreenState extends State<ScanBookingScreen> {
   }
 
   static OutlineInputBorder _border(Color c) => OutlineInputBorder(
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(14),
         borderSide: BorderSide(color: c, width: 1.5),
       );
 }

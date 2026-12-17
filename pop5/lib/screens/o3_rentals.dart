@@ -1,3 +1,4 @@
+import '../widgets/bike_loader.dart';
 import 'package:flutter/material.dart';
 
 import '../config.dart';
@@ -169,7 +170,7 @@ class _RentalsScreenState extends State<RentalsScreen> {
     if (_loading) {
       return const Padding(
         padding: EdgeInsets.symmetric(vertical: 40),
-        child: Center(child: CircularProgressIndicator(color: AppColors.dark)),
+        child: BikeLoading(),
       );
     }
     if (_loadFailed && _dbRentals.isEmpty) {
@@ -242,7 +243,7 @@ class _RentalsScreenState extends State<RentalsScreen> {
                 style: FilledButton.styleFrom(
                   backgroundColor: AppColors.dark,
                   shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(8)),
+                      borderRadius: BorderRadius.circular(14)),
                 ),
               ),
             ),
@@ -257,7 +258,7 @@ class _RentalsScreenState extends State<RentalsScreen> {
                 style: OutlinedButton.styleFrom(
                   side: const BorderSide(color: AppColors.dark, width: 1.5),
                   shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(8)),
+                      borderRadius: BorderRadius.circular(14)),
                 ),
               ),
             ),

@@ -5,6 +5,7 @@ import '../models/rental.dart';
 import '../services/owner_api.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import '../widgets/friendly_error.dart';
 import '../widgets/rental_widgets.dart';
 import 'o3c_customer_details.dart';
 
@@ -84,7 +85,7 @@ class _StartRentalScreenState extends State<StartRentalScreen> {
       // e.g. "This booking has already started."
       if (mounted) {
         showTopNotice(context,
-            title: failTitle, lines: [e.message], type: NoticeType.error);
+            title: failTitle, lines: [friendlyError(e)], type: NoticeType.error);
       }
     } catch (e) {
       debugPrint('$failTitle: $e');
@@ -208,7 +209,7 @@ class _StartRentalScreenState extends State<StartRentalScreen> {
                       style: FilledButton.styleFrom(
                         backgroundColor: AppColors.dark,
                         shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(8)),
+                            borderRadius: BorderRadius.circular(14)),
                       ),
                       child: Text('Confirm payment received',
                           style: inter(15,

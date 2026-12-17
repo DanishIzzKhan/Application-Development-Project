@@ -3,26 +3,30 @@ import 'package:flutter/services.dart';
 
 import '../theme.dart';
 
-/// Floating rounded bottom bar shared by C3, C12, C13 and C14.
-/// 0 = Rent, 1 = My rentals, 2 = Notifications, 3 = Settings.
-class CustomerNavBar extends StatelessWidget {
+/// One tab of a [FloatingNavBar].
+class NavSpec {
+  final IconData icon;
+  final IconData activeIcon;
+  final String label;
+  const NavSpec(this.icon, this.activeIcon, this.label);
+}
+
+/// Floating rounded bottom bar shared by the customer and owner apps.
+class FloatingNavBar extends StatelessWidget {
+  final List<NavSpec> items;
   final int currentIndex;
-  final int unread;
   final ValueChanged<int> onSelect;
 
-  const CustomerNavBar({
+  /// Unread-style badge counts keyed by tab index.
+  final Map<int, int> badges;
+
+  const FloatingNavBar({
     super.key,
+    required this.items,
     required this.currentIndex,
     required this.onSelect,
-    this.unread = 0,
+    this.badges = const {},
   });
-
-  static const _items = <(IconData, IconData, String)>[
-    (Icons.pedal_bike_outlined, Icons.pedal_bike, 'Rent'),
-    (Icons.receipt_long_outlined, Icons.receipt_long, 'My rentals'),
-    (Icons.notifications_none_rounded, Icons.notifications_rounded, 'Alerts'),
-    (Icons.settings_outlined, Icons.settings, 'Settings'),
-  ];
 
   @override
   Widget build(BuildContext context) {
@@ -44,13 +48,13 @@ class CustomerNavBar extends StatelessWidget {
         ),
         child: Row(
           children: [
-            for (var i = 0; i < _items.length; i++)
+            for (var i = 0; i < items.length; i++)
               Expanded(
                 child: _NavItem(
-                  icon: currentIndex == i ? _items[i].$2 : _items[i].$1,
-                  label: _items[i].$3,
+                  icon: currentIndex == i ? items[i].activeIcon : items[i].icon,
+                  label: items[i].label,
                   selected: currentIndex == i,
-                  badge: i == 2 ? unread : 0,
+                  badge: badges[i] ?? 0,
                   onTap: () {
                     if (currentIndex == i) return;
                     HapticFeedback.selectionClick();
@@ -61,6 +65,38 @@ class CustomerNavBar extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// Customer bar: 0 = Rent, 1 = My rentals, 2 = Notifications, 3 = Settings.
+class CustomerNavBar extends StatelessWidget {
+  final int currentIndex;
+  final int unread;
+  final ValueChanged<int> onSelect;
+
+  const CustomerNavBar({
+    super.key,
+    required this.currentIndex,
+    required this.onSelect,
+    this.unread = 0,
+  });
+
+  static const _items = <NavSpec>[
+    NavSpec(Icons.pedal_bike_outlined, Icons.pedal_bike, 'Rent'),
+    NavSpec(Icons.receipt_long_outlined, Icons.receipt_long, 'My rentals'),
+    NavSpec(Icons.notifications_none_rounded, Icons.notifications_rounded,
+        'Alerts'),
+    NavSpec(Icons.settings_outlined, Icons.settings, 'Settings'),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    return FloatingNavBar(
+      items: _items,
+      currentIndex: currentIndex,
+      onSelect: onSelect,
+      badges: {2: unread},
     );
   }
 }

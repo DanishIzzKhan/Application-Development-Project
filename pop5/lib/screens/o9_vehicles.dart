@@ -1,3 +1,5 @@
+import '../widgets/bike_loader.dart';
+import '../widgets/friendly_error.dart';
 import 'package:flutter/material.dart';
 import '../models/vehicle.dart';
 import '../services/api.dart';
@@ -48,7 +50,7 @@ class _O9VehiclesScreenState extends State<O9VehiclesScreen> {
     } catch (e) {
       if (mounted) {
         setState(() {
-          _error = e.toString();
+          _error = friendlyError(e);
           _loading = false;
         });
       }
@@ -121,14 +123,14 @@ class _O9VehiclesScreenState extends State<O9VehiclesScreen> {
     final filteredVehicles = _vehicles.where(_matchesCategory).toList();
 
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: AppColors.bg,
       appBar: AppBar(
         title: Text(
           'Vehicles',
           style: inter(20, weight: FontWeight.bold, color: AppColors.ink),
         ),
         elevation: 0,
-        backgroundColor: Colors.white,
+        backgroundColor: AppColors.bg,
         actions: [
           IconButton(
             icon: const Icon(Icons.refresh, color: AppColors.ink, size: 22),
@@ -164,7 +166,7 @@ class _O9VehiclesScreenState extends State<O9VehiclesScreen> {
               if (_loading)
                 const Padding(
                   padding: EdgeInsets.symmetric(vertical: 48),
-                  child: Center(child: CircularProgressIndicator()),
+                  child: BikeLoading(),
                 )
               else if (_error != null)
                 Padding(
@@ -200,7 +202,7 @@ class _O9VehiclesScreenState extends State<O9VehiclesScreen> {
                   child: Container(
                     decoration: BoxDecoration(
                       border: Border.all(color: AppColors.divider),
-                      borderRadius: BorderRadius.circular(12),
+                      borderRadius: BorderRadius.circular(18),
                     ),
                     child: ListView.separated(
                       shrinkWrap: true,
@@ -283,7 +285,7 @@ class _O9VehiclesScreenState extends State<O9VehiclesScreen> {
       decoration: BoxDecoration(
         color: isDark ? AppColors.dark : Colors.transparent,
         border: Border.all(color: AppColors.dark, width: 1.2),
-        borderRadius: BorderRadius.circular(6),
+        borderRadius: BorderRadius.circular(10),
       ),
       child: Text(
         status,

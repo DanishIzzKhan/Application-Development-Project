@@ -1,8 +1,10 @@
+import '../theme.dart';
+import '../widgets/bike_loader.dart';
+import '../widgets/friendly_error.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
-import 'dart:async';
 
 import '../services/api.dart';
 import '../services/owner_api.dart';
@@ -15,14 +17,12 @@ class O7LiveMapScreen extends StatefulWidget {
 }
 
 class _O7LiveMapScreenState extends State<O7LiveMapScreen> {
-  static const Color _dark = Color(0xFF262626);
-  static const Color _muted = Color(0xFF6B6B6B);
-  static const Color _border = Color(0xFFD0D0D0);
+  static const Color _dark = AppColors.ink;
+  static const Color _muted = AppColors.text2;
+  static const Color _border = AppColors.divider;
 
   final MapController _mapController = MapController();
   RealtimeChannel? _vehicleChannel;
-  Timer? _pollTimer;
-  final Set<String> _notifiedOutsideKeys = {};
 
   OwnerLiveMapData? _data;
   bool _loading = true;
@@ -39,16 +39,10 @@ class _O7LiveMapScreenState extends State<O7LiveMapScreen> {
     super.initState();
     _loadMap();
     _subscribeRealtimeGps();
-    _pollTimer = Timer.periodic(const Duration(seconds: 8), (_) {
-      if (mounted && !_updating) {
-        _loadMap(silent: true);
-      }
-    });
   }
 
   @override
   void dispose() {
-    _pollTimer?.cancel();
     if (_vehicleChannel != null) {
       supabase.removeChannel(_vehicleChannel!);
     }
@@ -86,23 +80,6 @@ class _O7LiveMapScreenState extends State<O7LiveMapScreen> {
     }
   }
 
-  Future<void> _handleRealtimeGeofenceBreach(
-    TrackedVehicleMapItem item,
-    double radiusMeters,
-  ) async {
-    await OwnerApi.logGeofenceBreachIfNeeded(
-      item: item,
-      radiusMeters: radiusMeters,
-    );
-    if (!mounted) return;
-    _showTopBanner(
-      title: 'Geofence breach detected',
-      message:
-          '${item.shortCode} crossed outside ${radiusMeters.round()}m UTM Campus boundary (${item.distanceMeters.round()}m away)',
-      isError: true,
-    );
-  }
-
   Future<void> _loadMap({bool silent = false}) async {
     if (!silent) {
       setState(() {
@@ -111,46 +88,16 @@ class _O7LiveMapScreenState extends State<O7LiveMapScreen> {
       });
     }
     try {
-      final previousMap = {
-        for (final v in (_data?.trackedVehicles ?? <TrackedVehicleMapItem>[]))
-          '${v.rentalId}_${v.vehicleId}': v,
-      };
-
       final result = await OwnerApi.fetchLiveMapData();
       if (!mounted) return;
       setState(() {
         _data = result;
         _loading = false;
       });
-
-      for (final item in result.trackedVehicles) {
-        final key = '${item.rentalId}_${item.vehicleId}';
-        if (item.isOutsideGeofence) {
-          final prev = previousMap[key];
-          final newlyCrossed = prev != null && !prev.isOutsideGeofence;
-          final firstSeenOutside =
-              prev == null && !_notifiedOutsideKeys.contains(key);
-          if (!_updating &&
-              (newlyCrossed || firstSeenOutside) &&
-              !_notifiedOutsideKeys.contains(key)) {
-            _notifiedOutsideKeys.add(key);
-            unawaited(
-              _handleRealtimeGeofenceBreach(
-                item,
-                result.geofenceRadiusMeters,
-              ),
-            );
-          } else {
-            _notifiedOutsideKeys.add(key);
-          }
-        } else {
-          _notifiedOutsideKeys.remove(key);
-        }
-      }
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = e.toString();
+        _error = friendlyError(e);
         _loading = false;
       });
     }
@@ -195,7 +142,7 @@ class _O7LiveMapScreenState extends State<O7LiveMapScreen> {
       if (!mounted) return;
       _showTopBanner(
         title: 'Failed to update GPS position',
-        message: e.toString(),
+        message: friendlyError(e),
         isError: true,
       );
     } finally {
@@ -208,9 +155,9 @@ class _O7LiveMapScreenState extends State<O7LiveMapScreen> {
     final trackedCount = _data?.trackedVehicles.length ?? 0;
 
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: AppColors.bg,
       appBar: AppBar(
-        backgroundColor: Colors.white,
+        backgroundColor: AppColors.bg,
         elevation: 0,
         scrolledUnderElevation: 0,
         title: const Text(
@@ -243,7 +190,7 @@ class _O7LiveMapScreenState extends State<O7LiveMapScreen> {
         ],
         bottom: PreferredSize(
           preferredSize: const Size.fromHeight(1),
-          child: Container(height: 1, color: const Color(0xFFEAEAEA)),
+          child: Container(height: 1, color: Colors.transparent),
         ),
       ),
       body: RefreshIndicator(
@@ -254,10 +201,8 @@ class _O7LiveMapScreenState extends State<O7LiveMapScreen> {
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
           child: _loading
               ? const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 120),
-                  child: Center(
-                    child: CircularProgressIndicator(color: _dark),
-                  ),
+                  padding: EdgeInsets.symmetric(vertical: 60),
+                  child: BikeLoading(),
                 )
               : _error != null
                   ? Padding(
@@ -301,7 +246,7 @@ class _O7LiveMapScreenState extends State<O7LiveMapScreen> {
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       decoration: BoxDecoration(
         color: bgColor,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(18),
         border: Border.all(color: accentColor, width: 1.2),
       ),
       child: Row(
@@ -360,7 +305,7 @@ class _O7LiveMapScreenState extends State<O7LiveMapScreen> {
         Container(
           height: 320,
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(18),
             border: Border.all(color: _border, width: 1.2),
           ),
           clipBehavior: Clip.antiAlias,
@@ -406,7 +351,7 @@ class _O7LiveMapScreenState extends State<O7LiveMapScreen> {
                           ),
                           decoration: BoxDecoration(
                             color: Colors.white.withValues(alpha: 0.92),
-                            borderRadius: BorderRadius.circular(6),
+                            borderRadius: BorderRadius.circular(10),
                             border: Border.all(color: _border),
                           ),
                           child: const Row(
@@ -457,17 +402,17 @@ class _O7LiveMapScreenState extends State<O7LiveMapScreen> {
                       const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                   decoration: BoxDecoration(
                     color: Colors.white.withValues(alpha: 0.94),
-                    borderRadius: BorderRadius.circular(8),
+                    borderRadius: BorderRadius.circular(14),
                     border: Border.all(color: _border),
                   ),
-                  child: Row(
+                  child: const Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const Icon(Icons.gps_fixed, size: 13, color: _dark),
-                      const SizedBox(width: 5),
+                      Icon(Icons.gps_fixed, size: 13, color: _dark),
+                      SizedBox(width: 5),
                       Text(
-                        'UTM Campus · ${data.geofenceRadiusMeters.round()}m geofence',
-                        style: const TextStyle(
+                        'UTM Campus · 500m geofence',
+                        style: TextStyle(
                           fontSize: 11,
                           fontWeight: FontWeight.w700,
                           color: _dark,
@@ -484,14 +429,14 @@ class _O7LiveMapScreenState extends State<O7LiveMapScreen> {
                 top: 10,
                 child: Material(
                   color: Colors.white.withValues(alpha: 0.94),
-                  borderRadius: BorderRadius.circular(8),
+                  borderRadius: BorderRadius.circular(14),
                   child: InkWell(
-                    borderRadius: BorderRadius.circular(8),
+                    borderRadius: BorderRadius.circular(14),
                     onTap: _recenterPark,
                     child: Container(
                       padding: const EdgeInsets.all(7),
                       decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(8),
+                        borderRadius: BorderRadius.circular(14),
                         border: Border.all(color: _border),
                       ),
                       child: const Icon(
@@ -515,7 +460,7 @@ class _O7LiveMapScreenState extends State<O7LiveMapScreen> {
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
             decoration: BoxDecoration(
               color: Colors.white,
-              borderRadius: BorderRadius.circular(12),
+              borderRadius: BorderRadius.circular(18),
               border: Border.all(color: _border, width: 1.2),
             ),
             child: const Text(
@@ -527,7 +472,7 @@ class _O7LiveMapScreenState extends State<O7LiveMapScreen> {
           Container(
             decoration: BoxDecoration(
               color: Colors.white,
-              borderRadius: BorderRadius.circular(12),
+              borderRadius: BorderRadius.circular(18),
               border: Border.all(color: _border, width: 1.2),
             ),
             child: ListView.separated(
@@ -581,7 +526,7 @@ class _O7LiveMapScreenState extends State<O7LiveMapScreen> {
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
         decoration: BoxDecoration(
           color: _dark,
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(28),
           boxShadow: const [
             BoxShadow(
               color: Colors.black26,
@@ -622,7 +567,7 @@ class _O7LiveMapScreenState extends State<O7LiveMapScreen> {
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
         decoration: BoxDecoration(
           color: Colors.white,
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(28),
           border: Border.all(color: _dark, width: 2.2),
           boxShadow: const [
             BoxShadow(
@@ -679,7 +624,7 @@ class _O7LiveMapScreenState extends State<O7LiveMapScreen> {
               padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
               decoration: BoxDecoration(
                 color: _dark,
-                borderRadius: BorderRadius.circular(6),
+                borderRadius: BorderRadius.circular(10),
               ),
               child: const Text(
                 'OUT',
@@ -700,7 +645,7 @@ class _O7LiveMapScreenState extends State<O7LiveMapScreen> {
                 side: const BorderSide(color: _dark, width: 1.1),
                 padding: const EdgeInsets.symmetric(horizontal: 10),
                 shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(7),
+                  borderRadius: BorderRadius.circular(14),
                 ),
               ),
               child: Text(

@@ -305,7 +305,7 @@ class _ReceiptPdfButtonsState extends State<ReceiptPdfButtons> {
         label: Text(label, style: inter(15, weight: FontWeight.w600)),
         style: OutlinedButton.styleFrom(
           side: const BorderSide(color: AppColors.dark, width: 1.5),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
         ),
       ),
     );

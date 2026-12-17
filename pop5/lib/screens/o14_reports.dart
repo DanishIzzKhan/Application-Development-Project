@@ -1,3 +1,6 @@
+import '../theme.dart';
+import '../widgets/bike_loader.dart';
+import '../widgets/friendly_error.dart';
 import 'package:flutter/material.dart';
 import '../services/owner_api.dart';
 
@@ -9,9 +12,9 @@ class O14ReportsScreen extends StatefulWidget {
 }
 
 class _O14ReportsScreenState extends State<O14ReportsScreen> {
-  static const Color _dark = Color(0xFF262626);
-  static const Color _muted = Color(0xFF6B6B6B);
-  static const Color _border = Color(0xFFD0D0D0);
+  static const Color _dark = AppColors.ink;
+  static const Color _muted = AppColors.text2;
+  static const Color _border = AppColors.divider;
 
   static const List<String> _months = [
     'January',
@@ -88,7 +91,7 @@ class _O14ReportsScreenState extends State<O14ReportsScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = e.toString();
+        _error = friendlyError(e);
         _loading = false;
       });
     }
@@ -111,7 +114,7 @@ class _O14ReportsScreenState extends State<O14ReportsScreen> {
           return Theme(
             data: Theme.of(context).copyWith(
               colorScheme: const ColorScheme.light(
-                primary: _dark,
+                primary: AppColors.teal,
                 onPrimary: Colors.white,
                 surface: Colors.white,
                 onSurface: _dark,
@@ -171,9 +174,9 @@ class _O14ReportsScreenState extends State<O14ReportsScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: AppColors.bg,
       appBar: AppBar(
-        backgroundColor: Colors.white,
+        backgroundColor: AppColors.bg,
         elevation: 0,
         scrolledUnderElevation: 0,
         leading: IconButton(
@@ -191,7 +194,7 @@ class _O14ReportsScreenState extends State<O14ReportsScreen> {
         ),
         bottom: PreferredSize(
           preferredSize: const Size.fromHeight(1),
-          child: Container(height: 1, color: const Color(0xFFEAEAEA)),
+          child: Container(height: 1, color: Colors.transparent),
         ),
       ),
       body: RefreshIndicator(
@@ -246,10 +249,8 @@ class _O14ReportsScreenState extends State<O14ReportsScreen> {
 
               if (_loading)
                 const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 120),
-                  child: Center(
-                    child: CircularProgressIndicator(color: _dark),
-                  ),
+                  padding: EdgeInsets.symmetric(vertical: 60),
+                  child: BikeLoading(),
                 )
               else if (_error != null)
                 Padding(
@@ -296,8 +297,8 @@ class _O14ReportsScreenState extends State<O14ReportsScreen> {
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
             color: Colors.white,
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: _border, width: 1.2),
+            borderRadius: BorderRadius.circular(18),
+            boxShadow: AppColors.softShadow,
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -362,8 +363,8 @@ class _O14ReportsScreenState extends State<O14ReportsScreen> {
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
             color: Colors.white,
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: _border, width: 1.2),
+            borderRadius: BorderRadius.circular(18),
+            boxShadow: AppColors.softShadow,
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -401,8 +402,8 @@ class _O14ReportsScreenState extends State<O14ReportsScreen> {
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
             color: Colors.white,
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: _border, width: 1.2),
+            borderRadius: BorderRadius.circular(18),
+            boxShadow: AppColors.softShadow,
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -457,12 +458,12 @@ class _O14ReportsScreenState extends State<O14ReportsScreen> {
         ),
         Expanded(
           child: ClipRRect(
-            borderRadius: BorderRadius.circular(5),
+            borderRadius: BorderRadius.circular(10),
             child: LinearProgressIndicator(
               value: ratio,
               minHeight: 8,
               backgroundColor: const Color(0xFFE6E6E6),
-              valueColor: const AlwaysStoppedAnimation<Color>(_dark),
+              valueColor: const AlwaysStoppedAnimation<Color>(AppColors.teal),
             ),
           ),
         ),

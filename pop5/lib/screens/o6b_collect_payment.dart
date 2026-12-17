@@ -102,7 +102,7 @@ class _CollectPaymentScreenState extends State<CollectPaymentScreen> {
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
               color: AppColors.surface,
-              borderRadius: BorderRadius.circular(10),
+              borderRadius: BorderRadius.circular(18),
             ),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -163,7 +163,7 @@ class _CollectPaymentScreenState extends State<CollectPaymentScreen> {
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
                 color: AppColors.surface,
-                borderRadius: BorderRadius.circular(10),
+                borderRadius: BorderRadius.circular(18),
               ),
               child: Row(
                 children: [
@@ -226,12 +226,12 @@ class _RadioCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(10),
+      borderRadius: BorderRadius.circular(18),
       child: Container(
         padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(
           color: Colors.white,
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: BorderRadius.circular(18),
           border: Border.all(
             color: selected ? AppColors.dark : AppColors.divider,
             width: selected ? 2 : 1.5,

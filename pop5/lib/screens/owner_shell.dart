@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../services/api.dart';
 import '../theme.dart';
+import '../widgets/app_nav.dart';
 import 'c1_login.dart';
 import 'o3_rentals.dart';
 import 'o2_home.dart';
@@ -28,8 +29,28 @@ class OwnerShell extends StatefulWidget {
   State<OwnerShell> createState() => _OwnerShellState();
 }
 
-class _OwnerShellState extends State<OwnerShell> {
+class _OwnerShellState extends State<OwnerShell>
+    with SingleTickerProviderStateMixin {
   late int _tab = widget.initialTab;
+
+  // Short fade each time the tab changes (the tabs themselves stay alive).
+  late final AnimationController _fade = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 260),
+    value: 1,
+  );
+
+  @override
+  void dispose() {
+    _fade.dispose();
+    super.dispose();
+  }
+
+  void _selectTab(int i) {
+    if (i == _tab) return;
+    setState(() => _tab = i);
+    _fade.forward(from: 0);
+  }
 
   // IndexedStack keeps every tab alive, so switching tabs and coming back
   // does not reset the Rentals list.
@@ -78,7 +99,7 @@ class _OwnerShellState extends State<OwnerShell> {
           O8AlertsScreen(
             onOpenMap: () {
               Navigator.pop(context);
-              setState(() => _tab = 2);
+              _selectTab(2);
             },
           ),
         ),
@@ -96,7 +117,7 @@ class _OwnerShellState extends State<OwnerShell> {
           O8AlertsScreen(
             onOpenMap: () {
               Navigator.pop(context);
-              setState(() => _tab = 2);
+              _selectTab(2);
             },
           ),
         ),
@@ -107,66 +128,41 @@ class _OwnerShellState extends State<OwnerShell> {
     ];
 
     return Scaffold(
-      body: IndexedStack(index: _tab, children: pages),
+      body: FadeTransition(
+        opacity: CurvedAnimation(parent: _fade, curve: Curves.easeOut),
+        child: IndexedStack(index: _tab, children: pages),
+      ),
       bottomNavigationBar: SafeArea(
         child: _OwnerBottomNav(
           current: _tab,
-          onTap: (i) => setState(() => _tab = i),
+          onTap: _selectTab,
         ),
       ),
     );
   }
 }
 
-/// 64-high bar with a top divider. Current tab = dark icon + bold label.
+/// Floating owner bar: Home · Rentals · Map · Vehicles · More.
 class _OwnerBottomNav extends StatelessWidget {
   final int current;
   final ValueChanged<int> onTap;
 
   const _OwnerBottomNav({required this.current, required this.onTap});
 
-  static const _items = [
-    (Icons.home_outlined, 'Home'),
-    (Icons.assignment_outlined, 'Rentals'),
-    (Icons.location_on_outlined, 'Map'),
-    (Icons.pedal_bike, 'Vehicles'),
-    (Icons.more_horiz, 'More'),
+  static const _items = <NavSpec>[
+    NavSpec(Icons.home_outlined, Icons.home_rounded, 'Home'),
+    NavSpec(Icons.assignment_outlined, Icons.assignment, 'Rentals'),
+    NavSpec(Icons.location_on_outlined, Icons.location_on, 'Map'),
+    NavSpec(Icons.pedal_bike_outlined, Icons.pedal_bike, 'Vehicles'),
+    NavSpec(Icons.more_horiz, Icons.more_horiz, 'More'),
   ];
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      height: 64,
-      decoration: const BoxDecoration(
-        color: Colors.white,
-        border: Border(top: BorderSide(color: AppColors.divider, width: 1.5)),
-      ),
-      child: Row(
-        children: [
-          for (var i = 0; i < _items.length; i++)
-            _item(_items[i].$1, _items[i].$2, i == current, () => onTap(i)),
-        ],
-      ),
-    );
-  }
-
-  Widget _item(IconData icon, String label, bool selected, VoidCallback tap) {
-    final color = selected ? AppColors.ink : AppColors.hint;
-    return Expanded(
-      child: InkWell(
-        onTap: tap,
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(icon, size: 22, color: color),
-            const SizedBox(height: 3),
-            Text(label,
-                style: inter(11,
-                    weight: selected ? FontWeight.w700 : FontWeight.w400,
-                    color: color)),
-          ],
-        ),
-      ),
+    return FloatingNavBar(
+      items: _items,
+      currentIndex: current,
+      onSelect: onTap,
     );
   }
 }

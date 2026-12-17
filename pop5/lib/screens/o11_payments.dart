@@ -1,3 +1,6 @@
+import '../theme.dart';
+import '../widgets/bike_loader.dart';
+import '../widgets/friendly_error.dart';
 import 'package:flutter/material.dart';
 import '../services/owner_api.dart';
 
@@ -9,9 +12,9 @@ class O11PaymentsScreen extends StatefulWidget {
 }
 
 class _O11PaymentsScreenState extends State<O11PaymentsScreen> {
-  static const Color _dark = Color(0xFF262626);
-  static const Color _muted = Color(0xFF6B6B6B);
-  static const Color _border = Color(0xFFD0D0D0);
+  static const Color _dark = AppColors.ink;
+  static const Color _muted = AppColors.text2;
+  static const Color _border = AppColors.divider;
 
   OwnerPaymentsData? _data;
   bool _loading = true;
@@ -39,7 +42,7 @@ class _O11PaymentsScreenState extends State<O11PaymentsScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = e.toString();
+        _error = friendlyError(e);
         _loading = false;
       });
     }
@@ -63,9 +66,9 @@ class _O11PaymentsScreenState extends State<O11PaymentsScreen> {
 
     final confirmed = await showModalBottomSheet<bool>(
       context: context,
-      backgroundColor: Colors.white,
+      backgroundColor: AppColors.bg,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
       ),
       builder: (ctx) {
         return StatefulBuilder(
@@ -106,7 +109,7 @@ class _O11PaymentsScreenState extends State<O11PaymentsScreen> {
                       return ChoiceChip(
                         label: Text(m),
                         selected: active,
-                        selectedColor: _dark,
+                        selectedColor: AppColors.teal,
                         backgroundColor: Colors.white,
                         labelStyle: TextStyle(
                           color: active ? Colors.white : _dark,
@@ -114,7 +117,7 @@ class _O11PaymentsScreenState extends State<O11PaymentsScreen> {
                           fontSize: 12.5,
                         ),
                         shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(8),
+                          borderRadius: BorderRadius.circular(14),
                           side: const BorderSide(color: _dark),
                         ),
                         onSelected: (_) =>
@@ -129,11 +132,11 @@ class _O11PaymentsScreenState extends State<O11PaymentsScreen> {
                     child: ElevatedButton(
                       onPressed: () => Navigator.pop(ctx, true),
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: _dark,
+                        backgroundColor: AppColors.teal,
                         foregroundColor: Colors.white,
                         elevation: 0,
                         shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(8),
+                          borderRadius: BorderRadius.circular(14),
                         ),
                       ),
                       child: const Text(
@@ -163,7 +166,7 @@ class _O11PaymentsScreenState extends State<O11PaymentsScreen> {
       await _loadPayments();
     } catch (e) {
       if (!mounted) return;
-      _showSnack('Failed to collect payment: $e');
+      _showSnack(friendlyError(e, 'Failed to collect payment'));
     } finally {
       if (mounted) setState(() => _submitting = false);
     }
@@ -176,9 +179,9 @@ class _O11PaymentsScreenState extends State<O11PaymentsScreen> {
 
     final confirmed = await showModalBottomSheet<bool>(
       context: context,
-      backgroundColor: Colors.white,
+      backgroundColor: AppColors.bg,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
       ),
       builder: (ctx) {
         return StatefulBuilder(
@@ -228,7 +231,7 @@ class _O11PaymentsScreenState extends State<O11PaymentsScreen> {
                       return ChoiceChip(
                         label: Text(m),
                         selected: active,
-                        selectedColor: _dark,
+                        selectedColor: AppColors.teal,
                         backgroundColor: Colors.white,
                         labelStyle: TextStyle(
                           color: active ? Colors.white : _dark,
@@ -236,7 +239,7 @@ class _O11PaymentsScreenState extends State<O11PaymentsScreen> {
                           fontSize: 12.5,
                         ),
                         shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(8),
+                          borderRadius: BorderRadius.circular(14),
                           side: const BorderSide(color: _dark),
                         ),
                         onSelected: (_) =>
@@ -251,11 +254,11 @@ class _O11PaymentsScreenState extends State<O11PaymentsScreen> {
                     child: ElevatedButton(
                       onPressed: () => Navigator.pop(ctx, true),
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: _dark,
+                        backgroundColor: AppColors.teal,
                         foregroundColor: Colors.white,
                         elevation: 0,
                         shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(8),
+                          borderRadius: BorderRadius.circular(14),
                         ),
                       ),
                       child: const Text(
@@ -286,7 +289,7 @@ class _O11PaymentsScreenState extends State<O11PaymentsScreen> {
       await _loadPayments();
     } catch (e) {
       if (!mounted) return;
-      _showSnack('Failed to confirm payment: $e');
+      _showSnack(friendlyError(e, 'Failed to confirm payment'));
     } finally {
       if (mounted) setState(() => _submitting = false);
     }
@@ -312,9 +315,9 @@ class _O11PaymentsScreenState extends State<O11PaymentsScreen> {
     final saved = await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: Colors.white,
+      backgroundColor: AppColors.bg,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
       ),
       builder: (ctx) {
         return StatefulBuilder(
@@ -392,7 +395,7 @@ class _O11PaymentsScreenState extends State<O11PaymentsScreen> {
                       return ChoiceChip(
                         label: Text(entry.$2),
                         selected: active,
-                        selectedColor: _dark,
+                        selectedColor: AppColors.teal,
                         backgroundColor: Colors.white,
                         labelStyle: TextStyle(
                           color: active ? Colors.white : _dark,
@@ -400,7 +403,7 @@ class _O11PaymentsScreenState extends State<O11PaymentsScreen> {
                           fontSize: 12.5,
                         ),
                         shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(8),
+                          borderRadius: BorderRadius.circular(14),
                           side: const BorderSide(color: _dark),
                         ),
                         onSelected: (_) =>
@@ -432,11 +435,11 @@ class _O11PaymentsScreenState extends State<O11PaymentsScreen> {
                     child: ElevatedButton(
                       onPressed: () => Navigator.pop(ctx, true),
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: _dark,
+                        backgroundColor: AppColors.teal,
                         foregroundColor: Colors.white,
                         elevation: 0,
                         shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(8),
+                          borderRadius: BorderRadius.circular(14),
                         ),
                       ),
                       child: const Text(
@@ -478,7 +481,7 @@ class _O11PaymentsScreenState extends State<O11PaymentsScreen> {
       await _loadPayments();
     } catch (e) {
       if (!mounted) return;
-      _showSnack('Failed to record cash payment: $e');
+      _showSnack(friendlyError(e, 'Failed to record cash payment'));
     } finally {
       if (mounted) setState(() => _submitting = false);
     }
@@ -487,9 +490,9 @@ class _O11PaymentsScreenState extends State<O11PaymentsScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: AppColors.bg,
       appBar: AppBar(
-        backgroundColor: Colors.white,
+        backgroundColor: AppColors.bg,
         elevation: 0,
         scrolledUnderElevation: 0,
         leading: IconButton(
@@ -514,7 +517,7 @@ class _O11PaymentsScreenState extends State<O11PaymentsScreen> {
         ],
         bottom: PreferredSize(
           preferredSize: const Size.fromHeight(1),
-          child: Container(height: 1, color: const Color(0xFFEAEAEA)),
+          child: Container(height: 1, color: Colors.transparent),
         ),
       ),
       body: RefreshIndicator(
@@ -525,10 +528,8 @@ class _O11PaymentsScreenState extends State<O11PaymentsScreen> {
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
           child: _loading
               ? const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 120),
-                  child: Center(
-                    child: CircularProgressIndicator(color: _dark),
-                  ),
+                  padding: EdgeInsets.symmetric(vertical: 60),
+                  child: BikeLoading(),
                 )
               : _error != null
                   ? Padding(
@@ -598,8 +599,8 @@ class _O11PaymentsScreenState extends State<O11PaymentsScreen> {
           Container(
             decoration: BoxDecoration(
               color: Colors.white,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: _border, width: 1.2),
+              borderRadius: BorderRadius.circular(18),
+              boxShadow: AppColors.softShadow,
             ),
             child: ListView.separated(
               shrinkWrap: true,
@@ -665,8 +666,8 @@ class _O11PaymentsScreenState extends State<O11PaymentsScreen> {
           Container(
             decoration: BoxDecoration(
               color: Colors.white,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: _border, width: 1.2),
+              borderRadius: BorderRadius.circular(18),
+              boxShadow: AppColors.softShadow,
             ),
             child: ListView.separated(
               shrinkWrap: true,
@@ -730,8 +731,8 @@ class _O11PaymentsScreenState extends State<O11PaymentsScreen> {
           Container(
             decoration: BoxDecoration(
               color: Colors.white,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: _border, width: 1.2),
+              borderRadius: BorderRadius.circular(18),
+              boxShadow: AppColors.softShadow,
             ),
             child: ListView.separated(
               shrinkWrap: true,
@@ -770,7 +771,7 @@ class _O11PaymentsScreenState extends State<O11PaymentsScreen> {
             style: OutlinedButton.styleFrom(
               side: const BorderSide(color: _dark, width: 1.4),
               shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(10),
+                borderRadius: BorderRadius.circular(18),
               ),
             ),
           ),
@@ -785,8 +786,8 @@ class _O11PaymentsScreenState extends State<O11PaymentsScreen> {
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: _border, width: 1.2),
+        borderRadius: BorderRadius.circular(18),
+        boxShadow: AppColors.softShadow,
       ),
       child: Text(
         text,
@@ -800,8 +801,8 @@ class _O11PaymentsScreenState extends State<O11PaymentsScreen> {
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: _border, width: 1.2),
+        borderRadius: BorderRadius.circular(18),
+        boxShadow: AppColors.softShadow,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -865,7 +866,7 @@ class _O11PaymentsScreenState extends State<O11PaymentsScreen> {
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(
         color: filled ? _dark : Colors.white,
-        borderRadius: BorderRadius.circular(6),
+        borderRadius: BorderRadius.circular(10),
         border: Border.all(color: _dark, width: 1.2),
       ),
       child: Text(
@@ -885,12 +886,12 @@ class _O11PaymentsScreenState extends State<O11PaymentsScreen> {
       child: ElevatedButton(
         onPressed: _submitting ? null : onTap,
         style: ElevatedButton.styleFrom(
-          backgroundColor: _dark,
+          backgroundColor: AppColors.teal,
           foregroundColor: Colors.white,
           elevation: 0,
           padding: const EdgeInsets.symmetric(horizontal: 14),
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(8),
+            borderRadius: BorderRadius.circular(14),
           ),
         ),
         child: Text(
@@ -907,11 +908,11 @@ class _O11PaymentsScreenState extends State<O11PaymentsScreen> {
       hintStyle: const TextStyle(color: _muted, fontSize: 14),
       contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(14),
         borderSide: const BorderSide(color: _border, width: 1.2),
       ),
       focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(14),
         borderSide: const BorderSide(color: _dark, width: 1.5),
       ),
     );

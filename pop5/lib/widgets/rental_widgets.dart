@@ -5,10 +5,11 @@ import 'package:flutter/material.dart';
 
 import '../models/rental.dart';
 import '../theme.dart';
+import 'motion.dart';
 
 /// Red for reminders and errors. Same red as the error border in
 /// common.dart (AppField). Could move into AppColors if the group agrees.
-final errorRed = Colors.red.shade700;
+final errorRed = AppColors.red;
 
 /// Small rounded label. Filled = PAID, OVERDUE, CURRENT, AVAILABLE.
 /// Outline = PENDING, LATE, ISSUE.
@@ -20,18 +21,49 @@ class RentalBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final t = text.toUpperCase();
+    // Colour follows the meaning of the label.
+    final Color tint;
+    final Color soft;
+    if (t.contains('OVERDUE') ||
+        t.contains('LATE') ||
+        t.contains('ISSUE') ||
+        t.contains('FAIL') ||
+        t.contains('REPAIR') ||
+        t.contains('CANCEL')) {
+      tint = AppColors.red;
+      soft = AppColors.redSoft;
+    } else if (t.contains('PENDING') ||
+        t.contains('WAIT') ||
+        t.contains('MAINT')) {
+      tint = AppColors.amber;
+      soft = AppColors.amberSoft;
+    } else if (t.contains('RENT') ||
+        t.contains('ACTIVE') ||
+        t.contains('USE')) {
+      tint = AppColors.orange;
+      soft = AppColors.orangeSoft;
+    } else if (t.contains('PAID') ||
+        t.contains('AVAILABLE') ||
+        t.contains('READY') ||
+        t.contains('DONE') ||
+        t.contains('COMPLETE')) {
+      tint = AppColors.green;
+      soft = AppColors.greenSoft;
+    } else {
+      tint = AppColors.teal;
+      soft = AppColors.tealSoft;
+    }
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(
-        color: filled ? AppColors.dark : Colors.white,
-        borderRadius: BorderRadius.circular(6),
-        border: Border.all(color: AppColors.dark, width: 1.5),
+        color: filled ? tint : soft,
+        borderRadius: BorderRadius.circular(10),
       ),
       child: Text(
         text,
         style: inter(11,
-            weight: FontWeight.w700,
-            color: filled ? Colors.white : AppColors.dark),
+            weight: FontWeight.w800, color: filled ? Colors.white : tint),
       ),
     );
   }
@@ -68,15 +100,14 @@ class OutlinedCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: color,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(
-          color:
-              error ? errorRed : (strong ? AppColors.dark : AppColors.divider),
-          width: (strong || error) ? 2 : 1.5,
-        ),
+        borderRadius: BorderRadius.circular(20),
+        border: (strong || error)
+            ? Border.all(color: error ? errorRed : AppColors.teal, width: 2)
+            : null,
+        boxShadow: AppColors.softShadow,
       ),
       child: child,
     );
@@ -102,7 +133,7 @@ class SmallButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final shape =
-        RoundedRectangleBorder(borderRadius: BorderRadius.circular(8));
+        RoundedRectangleBorder(borderRadius: BorderRadius.circular(14));
     const padding = EdgeInsets.symmetric(horizontal: 14);
     final text = Text(label,
         style: inter(13,
@@ -118,7 +149,7 @@ class SmallButton extends StatelessWidget {
           ]);
 
     return SizedBox(
-      height: 36,
+      height: 38,
       child: primary
           ? FilledButton(
               onPressed: onPressed,
@@ -133,7 +164,7 @@ class SmallButton extends StatelessWidget {
               style: OutlinedButton.styleFrom(
                   padding: padding,
                   shape: shape,
-                  side: const BorderSide(color: AppColors.dark, width: 1.5)),
+                  side: const BorderSide(color: AppColors.teal, width: 1.5)),
               child: child,
             ),
     );
@@ -240,7 +271,7 @@ Future<void> showIcViewer(BuildContext context, String customer,
           const SizedBox(height: 4),
           photo != null
               ? ClipRRect(
-                  borderRadius: BorderRadius.circular(8),
+                  borderRadius: BorderRadius.circular(12),
                   child: Image.memory(photo, fit: BoxFit.contain),
                 )
               : Container(
@@ -248,7 +279,7 @@ Future<void> showIcViewer(BuildContext context, String customer,
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
                     color: AppColors.surface,
-                    borderRadius: BorderRadius.circular(8),
+                    borderRadius: BorderRadius.circular(12),
                   ),
                   child: Text(
                       load != null ? 'No $label photo' : '$label (sample)',
@@ -431,7 +462,7 @@ class DurationStepper extends StatelessWidget {
             style: OutlinedButton.styleFrom(
               padding: EdgeInsets.zero,
               shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(8)),
+                  borderRadius: BorderRadius.circular(12)),
               side: BorderSide(
                   color: onTap == null ? AppColors.divider : AppColors.dark,
                   width: 1.5),
@@ -476,22 +507,25 @@ class _Chip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return InkWell(
+    return Pressable(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(16),
-      child: Container(
-        height: 32,
-        padding: const EdgeInsets.symmetric(horizontal: 12),
+      scale: 0.94,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 220),
+        curve: Curves.easeOutCubic,
+        height: 34,
+        padding: const EdgeInsets.symmetric(horizontal: 14),
         alignment: Alignment.center,
         decoration: BoxDecoration(
-          color: selected ? AppColors.dark : Colors.white,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: AppColors.dark, width: 1.5),
+          color: selected ? AppColors.teal : Colors.white,
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(
+              color: selected ? AppColors.teal : AppColors.divider, width: 1.5),
         ),
         child: Text(label,
             style: inter(13,
-                weight: FontWeight.w600,
-                color: selected ? Colors.white : AppColors.dark)),
+                weight: FontWeight.w700,
+                color: selected ? Colors.white : AppColors.ink)),
       ),
     );
   }
@@ -584,8 +618,8 @@ class _TopNoticeState extends State<_TopNotice>
   Widget build(BuildContext context) {
     final top = MediaQuery.of(context).padding.top + 8;
     final (Color color, IconData icon) = switch (widget.type) {
-      NoticeType.success => (AppColors.dark, Icons.check_circle_outline),
-      NoticeType.info => (AppColors.text2, Icons.info_outline),
+      NoticeType.success => (AppColors.green, Icons.check_circle_outline),
+      NoticeType.info => (AppColors.blue, Icons.info_outline),
       NoticeType.error => (errorRed, Icons.error_outline),
     };
     return Positioned(
@@ -594,7 +628,7 @@ class _TopNoticeState extends State<_TopNotice>
       right: 16,
       child: SlideTransition(
         position: Tween(begin: const Offset(0, -1.5), end: Offset.zero)
-            .animate(CurvedAnimation(parent: _anim, curve: Curves.easeOut)),
+            .animate(CurvedAnimation(parent: _anim, curve: Curves.easeOutBack)),
         child: Material(
           color: Colors.transparent,
           child: GestureDetector(
@@ -603,13 +637,14 @@ class _TopNoticeState extends State<_TopNotice>
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
                 color: Colors.white,
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: color, width: 1.5),
-                boxShadow: const [
+                borderRadius: BorderRadius.circular(18),
+                border:
+                    Border.all(color: color.withValues(alpha: 0.35), width: 1.2),
+                boxShadow: [
                   BoxShadow(
-                      color: Color(0x33000000),
-                      blurRadius: 12,
-                      offset: Offset(0, 4)),
+                      color: color.withValues(alpha: 0.2),
+                      blurRadius: 24,
+                      offset: const Offset(0, 8)),
                 ],
               ),
               child: Row(

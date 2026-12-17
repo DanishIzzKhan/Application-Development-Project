@@ -1,3 +1,6 @@
+import '../theme.dart';
+import '../widgets/bike_loader.dart';
+import '../widgets/friendly_error.dart';
 import 'package:flutter/material.dart';
 import '../services/owner_api.dart';
 import 'o13_service_history.dart';
@@ -10,9 +13,9 @@ class O12AiMaintenanceScreen extends StatefulWidget {
 }
 
 class _O12AiMaintenanceScreenState extends State<O12AiMaintenanceScreen> {
-  static const Color _dark = Color(0xFF262626);
-  static const Color _muted = Color(0xFF6B6B6B);
-  static const Color _border = Color(0xFFD0D0D0);
+  static const Color _dark = AppColors.ink;
+  static const Color _muted = AppColors.text2;
+  static const Color _border = AppColors.divider;
 
   List<MaintenancePriorityItem> _items = [];
   bool _loading = true;
@@ -57,7 +60,7 @@ class _O12AiMaintenanceScreenState extends State<O12AiMaintenanceScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = e.toString();
+        _error = friendlyError(e);
         _loading = false;
         _analyzing = false;
       });
@@ -99,7 +102,7 @@ class _O12AiMaintenanceScreenState extends State<O12AiMaintenanceScreen> {
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Failed to update status: $e')),
+        SnackBar(content: Text(friendlyError(e, 'Failed to update status'))),
       );
     } finally {
       if (mounted) {
@@ -135,7 +138,7 @@ class _O12AiMaintenanceScreenState extends State<O12AiMaintenanceScreen> {
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Failed to update inspection: $e')),
+        SnackBar(content: Text(friendlyError(e, 'Failed to update inspection'))),
       );
     } finally {
       if (mounted) {
@@ -147,9 +150,9 @@ class _O12AiMaintenanceScreenState extends State<O12AiMaintenanceScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: AppColors.bg,
       appBar: AppBar(
-        backgroundColor: Colors.white,
+        backgroundColor: AppColors.bg,
         elevation: 0,
         scrolledUnderElevation: 0,
         leading: IconButton(
@@ -185,7 +188,7 @@ class _O12AiMaintenanceScreenState extends State<O12AiMaintenanceScreen> {
         ],
         bottom: PreferredSize(
           preferredSize: const Size.fromHeight(1),
-          child: Container(height: 1, color: const Color(0xFFEAEAEA)),
+          child: Container(height: 1, color: Colors.transparent),
         ),
       ),
       body: RefreshIndicator(
@@ -208,10 +211,8 @@ class _O12AiMaintenanceScreenState extends State<O12AiMaintenanceScreen> {
               const SizedBox(height: 16),
               if (_loading)
                 const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 120),
-                  child: Center(
-                    child: CircularProgressIndicator(color: _dark),
-                  ),
+                  padding: EdgeInsets.symmetric(vertical: 60),
+                  child: BikeLoading(),
                 )
               else if (_error != null)
                 Padding(
@@ -275,11 +276,11 @@ class _O12AiMaintenanceScreenState extends State<O12AiMaintenanceScreen> {
         child: ElevatedButton(
           onPressed: isBusy ? null : () => _handleMarkUnderRepair(item),
           style: ElevatedButton.styleFrom(
-            backgroundColor: _dark,
+            backgroundColor: AppColors.teal,
             foregroundColor: Colors.white,
             elevation: 0,
             shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(8),
+              borderRadius: BorderRadius.circular(14),
             ),
           ),
           child: Text(
@@ -302,7 +303,7 @@ class _O12AiMaintenanceScreenState extends State<O12AiMaintenanceScreen> {
           style: OutlinedButton.styleFrom(
             side: const BorderSide(color: _dark, width: 1.4),
             shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(8),
+              borderRadius: BorderRadius.circular(14),
             ),
           ),
           child: Text(
@@ -343,13 +344,13 @@ class _O12AiMaintenanceScreenState extends State<O12AiMaintenanceScreen> {
   }) {
     return InkWell(
       onTap: onCardTap,
-      borderRadius: BorderRadius.circular(12),
+      borderRadius: BorderRadius.circular(18),
       child: Container(
         width: double.infinity,
         padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
           color: Colors.white,
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(18),
           border: Border.all(
             color: hasThickBorder ? _dark : _border,
             width: hasThickBorder ? 1.5 : 1.2,
@@ -376,7 +377,7 @@ class _O12AiMaintenanceScreenState extends State<O12AiMaintenanceScreen> {
                       const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
                   decoration: BoxDecoration(
                     color: badgeFilled ? _dark : Colors.white,
-                    borderRadius: BorderRadius.circular(6),
+                    borderRadius: BorderRadius.circular(10),
                     border: Border.all(color: _dark, width: 1.2),
                   ),
                   child: Text(

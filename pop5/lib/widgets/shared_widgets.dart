@@ -20,23 +20,23 @@ class StatusBadge extends StatelessWidget {
       case 'active':
       case 'in_use':
       case 'rented':
-        bgColor = Colors.green.shade100;
-        textColor = Colors.green.shade800;
+        bgColor = AppColors.greenSoft;
+        textColor = AppColors.green;
         break;
       case 'available':
       case 'ready':
-        bgColor = Colors.blue.shade100;
-        textColor = Colors.blue.shade800;
+        bgColor = AppColors.blueSoft;
+        textColor = AppColors.blue;
         break;
       case 'overdue':
       case 'late':
-        bgColor = Colors.red.shade100;
-        textColor = Colors.red.shade800;
+        bgColor = AppColors.redSoft;
+        textColor = AppColors.red;
         break;
       case 'pending':
       case 'waiting':
-        bgColor = Colors.orange.shade100;
-        textColor = Colors.orange.shade800;
+        bgColor = AppColors.amberSoft;
+        textColor = AppColors.amber;
         break;
       case 'completed':
       case 'ended':
@@ -49,14 +49,14 @@ class StatusBadge extends StatelessWidget {
     }
 
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(
         color: bgColor,
-        borderRadius: BorderRadius.circular(6),
+        borderRadius: BorderRadius.circular(10),
       ),
       child: Text(
         status.toUpperCase(),
-        style: inter(12, weight: FontWeight.bold, color: textColor),
+        style: inter(11, weight: FontWeight.w800, color: textColor),
       ),
     );
   }

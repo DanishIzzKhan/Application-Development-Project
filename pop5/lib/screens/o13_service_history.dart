@@ -1,3 +1,6 @@
+import '../theme.dart';
+import '../widgets/bike_loader.dart';
+import '../widgets/friendly_error.dart';
 import 'package:flutter/material.dart';
 import '../services/owner_api.dart';
 
@@ -19,9 +22,9 @@ class O13ServiceHistoryScreen extends StatefulWidget {
 }
 
 class _O13ServiceHistoryScreenState extends State<O13ServiceHistoryScreen> {
-  static const Color _dark = Color(0xFF262626);
-  static const Color _muted = Color(0xFF6B6B6B);
-  static const Color _border = Color(0xFFD0D0D0);
+  static const Color _dark = AppColors.ink;
+  static const Color _muted = AppColors.text2;
+  static const Color _border = AppColors.divider;
 
   static const List<String> _shortMonths = [
     'Jan',
@@ -121,7 +124,7 @@ class _O13ServiceHistoryScreenState extends State<O13ServiceHistoryScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = e.toString();
+        _error = friendlyError(e);
         _loading = false;
       });
     }
@@ -158,7 +161,7 @@ class _O13ServiceHistoryScreenState extends State<O13ServiceHistoryScreen> {
       if (!mounted) return;
       setState(() => _underRepair = prevValue);
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Failed to update status: $e')),
+        SnackBar(content: Text(friendlyError(e, 'Failed to update status'))),
       );
     } finally {
       if (mounted) {
@@ -178,7 +181,7 @@ class _O13ServiceHistoryScreenState extends State<O13ServiceHistoryScreen> {
         return Theme(
           data: Theme.of(context).copyWith(
             colorScheme: const ColorScheme.light(
-              primary: _dark,
+              primary: AppColors.teal,
               onPrimary: Colors.white,
               surface: Colors.white,
               onSurface: _dark,
@@ -241,7 +244,7 @@ class _O13ServiceHistoryScreenState extends State<O13ServiceHistoryScreen> {
       if (!mounted) return;
       setState(() => _saving = false);
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Failed to save record: $e')),
+        SnackBar(content: Text(friendlyError(e, 'Failed to save record'))),
       );
     }
   }
@@ -249,9 +252,9 @@ class _O13ServiceHistoryScreenState extends State<O13ServiceHistoryScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: AppColors.bg,
       appBar: AppBar(
-        backgroundColor: Colors.white,
+        backgroundColor: AppColors.bg,
         elevation: 0,
         scrolledUnderElevation: 0,
         leading: IconButton(
@@ -269,7 +272,7 @@ class _O13ServiceHistoryScreenState extends State<O13ServiceHistoryScreen> {
         ),
         bottom: PreferredSize(
           preferredSize: const Size.fromHeight(1),
-          child: Container(height: 1, color: const Color(0xFFEAEAEA)),
+          child: Container(height: 1, color: Colors.transparent),
         ),
       ),
       body: RefreshIndicator(
@@ -280,10 +283,8 @@ class _O13ServiceHistoryScreenState extends State<O13ServiceHistoryScreen> {
           padding: const EdgeInsets.fromLTRB(16, 14, 16, 28),
           child: _loading
               ? const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 120),
-                  child: Center(
-                    child: CircularProgressIndicator(color: _dark),
-                  ),
+                  padding: EdgeInsets.symmetric(vertical: 60),
+                  child: BikeLoading(),
                 )
               : _error != null
                   ? Padding(
@@ -336,7 +337,7 @@ class _O13ServiceHistoryScreenState extends State<O13ServiceHistoryScreen> {
             Switch(
               value: _underRepair,
               activeThumbColor: Colors.white,
-              activeTrackColor: _dark,
+              activeTrackColor: AppColors.teal,
               onChanged: _togglingStatus ? null : _onToggleUnderRepair,
             ),
           ],
@@ -359,8 +360,8 @@ class _O13ServiceHistoryScreenState extends State<O13ServiceHistoryScreen> {
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
             decoration: BoxDecoration(
               color: Colors.white,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: _border, width: 1.2),
+              borderRadius: BorderRadius.circular(18),
+              boxShadow: AppColors.softShadow,
             ),
             child: const Text(
               'No customer issues reported for this vehicle.',
@@ -372,8 +373,8 @@ class _O13ServiceHistoryScreenState extends State<O13ServiceHistoryScreen> {
             width: double.infinity,
             decoration: BoxDecoration(
               color: Colors.white,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: _border, width: 1.2),
+              borderRadius: BorderRadius.circular(18),
+              boxShadow: AppColors.softShadow,
             ),
             child: ListView.separated(
               shrinkWrap: true,
@@ -470,11 +471,11 @@ class _O13ServiceHistoryScreenState extends State<O13ServiceHistoryScreen> {
           child: ElevatedButton(
             onPressed: _saving ? null : _saveRecord,
             style: ElevatedButton.styleFrom(
-              backgroundColor: _dark,
+              backgroundColor: AppColors.teal,
               foregroundColor: Colors.white,
               elevation: 0,
               shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(8),
+                borderRadius: BorderRadius.circular(14),
               ),
             ),
             child: Text(
@@ -502,8 +503,8 @@ class _O13ServiceHistoryScreenState extends State<O13ServiceHistoryScreen> {
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
             decoration: BoxDecoration(
               color: Colors.white,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: _border, width: 1.2),
+              borderRadius: BorderRadius.circular(18),
+              boxShadow: AppColors.softShadow,
             ),
             child: const Text(
               'No maintenance records logged yet.',
@@ -514,8 +515,8 @@ class _O13ServiceHistoryScreenState extends State<O13ServiceHistoryScreen> {
           Container(
             decoration: BoxDecoration(
               color: Colors.white,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: _border, width: 1.2),
+              borderRadius: BorderRadius.circular(18),
+              boxShadow: AppColors.softShadow,
             ),
             child: ListView.separated(
               shrinkWrap: true,
@@ -562,11 +563,11 @@ class _O13ServiceHistoryScreenState extends State<O13ServiceHistoryScreen> {
       hintStyle: const TextStyle(color: _muted, fontSize: 14),
       contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
       enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(14),
         borderSide: const BorderSide(color: _border, width: 1.2),
       ),
       focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(14),
         borderSide: const BorderSide(color: _dark, width: 1.5),
       ),
     );

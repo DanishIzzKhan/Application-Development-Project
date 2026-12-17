@@ -1,3 +1,4 @@
+import '../theme.dart';
 import 'package:flutter/material.dart';
 
 class O15MoreScreen extends StatelessWidget {
@@ -18,9 +19,9 @@ class O15MoreScreen extends StatelessWidget {
     this.onLogout,
   });
 
-  static const Color _dark = Color(0xFF262626);
-  static const Color _muted = Color(0xFF6B6B6B);
-  static const Color _border = Color(0xFFD0D0D0);
+  static const Color _dark = AppColors.ink;
+  static const Color _muted = AppColors.text2;
+  static const Color _border = AppColors.divider;
 
   @override
   Widget build(BuildContext context) {
@@ -59,9 +60,9 @@ class O15MoreScreen extends StatelessWidget {
     ];
 
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: AppColors.bg,
       appBar: AppBar(
-        backgroundColor: Colors.white,
+        backgroundColor: AppColors.bg,
         elevation: 0,
         scrolledUnderElevation: 0,
         title: const Text(
@@ -74,7 +75,7 @@ class O15MoreScreen extends StatelessWidget {
         ),
         bottom: PreferredSize(
           preferredSize: const Size.fromHeight(1),
-          child: Container(height: 1, color: const Color(0xFFEAEAEA)),
+          child: Container(height: 1, color: Colors.transparent),
         ),
       ),
       body: Padding(
@@ -84,8 +85,8 @@ class O15MoreScreen extends StatelessWidget {
             Container(
               decoration: BoxDecoration(
                 color: Colors.white,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: _border, width: 1.2),
+                borderRadius: BorderRadius.circular(18),
+                boxShadow: AppColors.softShadow,
               ),
               child: ListView.separated(
                 shrinkWrap: true,
@@ -163,7 +164,7 @@ class O15MoreScreen extends StatelessWidget {
                   style: OutlinedButton.styleFrom(
                     side: const BorderSide(color: _border, width: 1.2),
                     shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10),
+                      borderRadius: BorderRadius.circular(18),
                     ),
                   ),
                 ),
