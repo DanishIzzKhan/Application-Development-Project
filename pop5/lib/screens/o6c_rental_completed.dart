@@ -221,7 +221,7 @@ class RentalCompletedScreen extends StatelessWidget {
                             side: const BorderSide(
                                 color: AppColors.dark, width: 1.5),
                             shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(8)),
+                                borderRadius: BorderRadius.circular(14)),
                           ),
                           child: Text('Show receipt (for walk-in customers)',
                               style: inter(15,
