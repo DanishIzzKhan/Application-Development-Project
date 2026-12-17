@@ -5,6 +5,7 @@ import '../models/active_rental.dart';
 import '../services/api.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import '../widgets/friendly_error.dart';
 
 /// C10 Extend rental: a bottom sheet over the active-rental screen.
 /// Returns true when the rental was extended.
@@ -52,9 +53,9 @@ class _ExtendSheetState extends State<_ExtendSheet> {
           params: {'p_rental_id': _r.id, 'p_blocks': _blocks});
       if (mounted) Navigator.pop(context, true);
     } on PostgrestException catch (e) {
-      if (mounted) setState(() => _error = e.message);
+      if (mounted) setState(() => _error = friendlyError(e));
     } catch (e) {
-      if (mounted) setState(() => _error = 'Could not extend: $e');
+      if (mounted) setState(() => _error = friendlyError(e, 'Could not extend'));
     } finally {
       if (mounted) setState(() => _loading = false);
     }

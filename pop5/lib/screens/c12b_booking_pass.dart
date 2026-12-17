@@ -7,6 +7,7 @@ import '../models/active_rental.dart';
 import '../services/api.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import '../widgets/friendly_error.dart';
 import 'c9_active_rental.dart';
 
 /// C12b Booking pass: the QR the owner scans at the counter (rentals.qr_token).
@@ -66,7 +67,7 @@ class _BookingPassScreenState extends State<BookingPassScreen> {
       }
       setState(() => _row = row);
     } catch (e) {
-      if (!silent && mounted) setState(() => _error = e.toString());
+      if (!silent && mounted) setState(() => _error = friendlyError(e));
     } finally {
       if (!silent && mounted) setState(() => _loading = false);
     }

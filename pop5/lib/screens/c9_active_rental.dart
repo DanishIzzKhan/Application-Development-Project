@@ -8,6 +8,7 @@ import '../services/api.dart';
 import '../theme.dart';
 import '../widgets/app_nav.dart';
 import '../widgets/common.dart';
+import '../widgets/friendly_error.dart';
 import 'c3_vehicles.dart';
 import 'c8_receipt.dart';
 import 'c9d_pay_late_charge.dart';
@@ -89,7 +90,7 @@ class _ActiveRentalScreenState extends State<ActiveRentalScreen> {
         _unread = unread;
       });
     } catch (e) {
-      if (!silent && mounted) setState(() => _error = e.toString());
+      if (!silent && mounted) setState(() => _error = friendlyError(e));
     } finally {
       if (!silent && mounted) setState(() => _loading = false);
     }

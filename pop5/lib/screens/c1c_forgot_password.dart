@@ -3,6 +3,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../theme.dart';
 import '../widgets/common.dart';
+import '../widgets/friendly_error.dart';
 import 'c1d_enter_reset_code.dart';
 
 class ForgotPasswordScreen extends StatefulWidget {
@@ -41,9 +42,9 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
         ),
       );
     } on AuthException catch (e) {
-      if (mounted) showToast(context, e.message);
+      if (mounted) showToast(context, friendlyError(e));
     } catch (e) {
-      if (mounted) showToast(context, 'Failed to send reset code: $e');
+      if (mounted) showToast(context, friendlyError(e, 'Failed to send reset code'));
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -91,4 +92,3 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
     );
   }
 }
-

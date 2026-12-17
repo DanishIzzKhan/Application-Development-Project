@@ -5,6 +5,7 @@ import '../models/registration_data.dart';
 import '../services/api.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import '../widgets/friendly_error.dart';
 import 'c2b_upload_ic.dart';
 
 class CreateAccountScreen extends StatefulWidget {
@@ -76,9 +77,9 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
         ),
       ));
     } on PostgrestException catch (e) {
-      if (mounted) showToast(context, e.message);
+      if (mounted) showToast(context, friendlyError(e));
     } catch (e) {
-      if (mounted) showToast(context, 'Something went wrong: $e');
+      if (mounted) showToast(context, friendlyError(e));
     } finally {
       if (mounted) setState(() => _busy = false);
     }

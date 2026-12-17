@@ -7,6 +7,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../services/api.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import '../widgets/friendly_error.dart';
 
 /// C11 Report a problem: saved to `maintenance_logs` as a customer_report.
 class ReportProblemScreen extends StatefulWidget {
@@ -143,11 +144,11 @@ class _ReportProblemScreenState extends State<ReportProblemScreen> {
       showToast(context, 'Report sent. Thank you, the shop will check it.');
       Navigator.of(context).pop();
     } on StorageException catch (e) {
-      if (mounted) showToast(context, 'Photo upload failed: ${e.message}');
+      if (mounted) showToast(context, friendlyError(e, 'Photo upload failed'));
     } on PostgrestException catch (e) {
-      if (mounted) showToast(context, 'Could not send report: ${e.message}');
+      if (mounted) showToast(context, friendlyError(e, 'Could not send report'));
     } catch (e) {
-      if (mounted) showToast(context, 'Could not send report: $e');
+      if (mounted) showToast(context, friendlyError(e, 'Could not send report'));
     } finally {
       if (mounted) setState(() => _sending = false);
     }

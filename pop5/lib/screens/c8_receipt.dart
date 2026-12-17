@@ -5,6 +5,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../services/receipt_pdf.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import '../widgets/friendly_error.dart';
 
 /// C8 Receipt. Also used for a booking that is still waiting for payment
 /// (opened from C7): it then says "Awaiting payment" and shows the total due.
@@ -60,7 +61,7 @@ class _ReceiptScreenState extends State<ReceiptScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = e.toString();
+        _error = friendlyError(e);
         _loading = false;
       });
     }
@@ -80,7 +81,7 @@ class _ReceiptScreenState extends State<ReceiptScreen> {
         await Printing.layoutPdf(onLayout: (_) async => bytes, name: name);
       }
     } catch (e) {
-      if (mounted) showToast(context, 'Could not create the receipt: $e');
+      if (mounted) showToast(context, friendlyError(e, 'Could not create the receipt'));
     } finally {
       if (mounted) setState(() => _exporting = false);
     }

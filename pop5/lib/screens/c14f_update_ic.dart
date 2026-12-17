@@ -7,6 +7,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../services/api.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import '../widgets/friendly_error.dart';
 
 /// Settings -> Update IC photos. Replaces the front and/or back of the IC that
 /// was uploaded on C2b. Files stay at `ic-documents/<user id>/front.jpg|back.jpg`.
@@ -129,11 +130,11 @@ class _UpdateIcScreenState extends State<UpdateIcScreen> {
       showToast(context, 'IC photos updated.');
       Navigator.of(context).pop(true);
     } on StorageException catch (e) {
-      if (mounted) showToast(context, 'Upload failed: ${e.message}');
+      if (mounted) showToast(context, friendlyError(e, 'Upload failed'));
     } on PostgrestException catch (e) {
-      if (mounted) showToast(context, 'Could not save: ${e.message}');
+      if (mounted) showToast(context, friendlyError(e, 'Could not save'));
     } catch (e) {
-      if (mounted) showToast(context, 'Something went wrong: $e');
+      if (mounted) showToast(context, friendlyError(e));
     } finally {
       if (mounted) setState(() => _saving = false);
     }

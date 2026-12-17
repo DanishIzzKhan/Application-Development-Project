@@ -7,6 +7,7 @@ import '../services/customer_api.dart';
 import '../services/hitpay_api.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import '../widgets/friendly_error.dart';
 import 'c8_receipt.dart';
 
 /// C7 Waiting for payment. Opened after the HitPay payment page was opened.
@@ -108,7 +109,7 @@ class _WaitingPaymentScreenState extends State<WaitingPaymentScreen> {
     try {
       await HitpayApi.openCheckout(url);
     } catch (e) {
-      if (mounted) showToast(context, '$e');
+      if (mounted) showToast(context, friendlyError(e));
     }
   }
 
@@ -129,7 +130,7 @@ class _WaitingPaymentScreenState extends State<WaitingPaymentScreen> {
       });
       _startPaymentPolling();
     } catch (e) {
-      if (mounted) showToast(context, 'Could not open the payment page: $e');
+      if (mounted) showToast(context, friendlyError(e, 'Could not open the payment page'));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -172,9 +173,9 @@ class _WaitingPaymentScreenState extends State<WaitingPaymentScreen> {
       _pollTimer?.cancel();
       if (mounted) Navigator.of(context).pop(false);
     } on PostgrestException catch (e) {
-      if (mounted) showToast(context, e.message);
+      if (mounted) showToast(context, friendlyError(e));
     } catch (e) {
-      if (mounted) showToast(context, 'Could not cancel: $e');
+      if (mounted) showToast(context, friendlyError(e, 'Could not cancel'));
     } finally {
       if (mounted) setState(() => _busy = false);
     }

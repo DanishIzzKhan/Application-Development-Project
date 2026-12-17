@@ -3,6 +3,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../theme.dart';
 import '../widgets/common.dart';
+import '../widgets/friendly_error.dart';
 import 'c1_login.dart';
 
 class ResetPasswordScreen extends StatefulWidget {
@@ -80,9 +81,9 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
       if (!mounted) return;
       _goToLogin();
     } on AuthException catch (e) {
-      if (mounted) showToast(context, e.message);
+      if (mounted) showToast(context, friendlyError(e));
     } catch (e) {
-      if (mounted) showToast(context, 'Failed to update password: $e');
+      if (mounted) showToast(context, friendlyError(e, 'Failed to update password'));
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -147,6 +148,5 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
     );
   }
 }
-
 
 

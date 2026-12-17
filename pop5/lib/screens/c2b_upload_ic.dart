@@ -8,6 +8,7 @@ import '../models/registration_data.dart';
 import '../services/api.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import '../widgets/friendly_error.dart';
 import 'c3_vehicles.dart';
 
 class UploadIcScreen extends StatefulWidget {
@@ -82,19 +83,19 @@ class _UploadIcScreenState extends State<UploadIcScreen> {
         (_) => false,
       );
     } on AuthException catch (e) {
-      if (mounted) showToast(context, e.message);
+      if (mounted) showToast(context, friendlyError(e));
     } on StorageException catch (e) {
-      if (mounted) showToast(context, 'Upload failed: ${e.message}');
+      if (mounted) showToast(context, friendlyError(e, 'Upload failed'));
     } on PostgrestException catch (e) {
       if (mounted) {
         showToast(
             context,
             e.code == '23505'
                 ? 'That username or phone number is already taken.'
-                : e.message);
+                : friendlyError(e));
       }
     } catch (e) {
-      if (mounted) showToast(context, 'Something went wrong: $e');
+      if (mounted) showToast(context, friendlyError(e));
     } finally {
       if (mounted) setState(() => _loading = false);
     }

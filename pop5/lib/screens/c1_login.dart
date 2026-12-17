@@ -4,6 +4,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../services/api.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import '../widgets/friendly_error.dart';
 import 'c2_create_account.dart';
 import 'c1c_forgot_password.dart';
 import 'role_gate.dart';
@@ -43,9 +44,9 @@ class _LoginScreenState extends State<LoginScreen> {
         (_) => false,
       );
     } on AuthException catch (e) {
-      if (mounted) showToast(context, e.message);
+      if (mounted) showToast(context, friendlyError(e));
     } catch (e) {
-      if (mounted) showToast(context, 'Could not log in: $e');
+      if (mounted) showToast(context, friendlyError(e, 'Could not log in'));
     } finally {
       if (mounted) setState(() => _loading = false);
     }
