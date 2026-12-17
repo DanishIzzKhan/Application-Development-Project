@@ -576,6 +576,52 @@ class OwnerApi {
     }
   }
 
+  /// Logs a geofence breach notification if `notify_leaves_park` is enabled
+  /// and no unread geofence alert already exists for this rental.
+  static Future<bool> logGeofenceBreachIfNeeded({
+    required TrackedVehicleMapItem item,
+    required double radiusMeters,
+  }) async {
+    final uid = supabase.auth.currentUser?.id;
+    if (uid == null) return false;
+
+    try {
+      final settings = await Api.fetchShopSettings();
+      if (settings['notify_leaves_park'] == false) {
+        return false;
+      }
+    } catch (e) {
+      debugPrint('Geofence notify setting check fallback: $e');
+    }
+
+    try {
+      if (item.rentalId.isNotEmpty) {
+        final existing = await supabase
+            .from('notifications')
+            .select('id')
+            .eq('user_id', uid)
+            .eq('rental_id', item.rentalId)
+            .eq('type', 'geofence')
+            .isFilter('read_at', null)
+            .limit(1);
+        if (existing.isNotEmpty) return false;
+      }
+
+      await supabase.from('notifications').insert({
+        'user_id': uid,
+        if (item.rentalId.isNotEmpty) 'rental_id': item.rentalId,
+        'type': 'geofence',
+        'title': '${item.vehicleTitle} left UTM Campus',
+        'body':
+            'Tracked vehicle crossed the ${radiusMeters.round()}m UTM Campus geofence boundary (${item.distanceMeters.round()}m from campus).',
+      });
+      return true;
+    } catch (e) {
+      debugPrint('Insert geofence notification skipped: $e');
+      return false;
+    }
+  }
+
   /// Updates [vehicleId] GPS coordinates in `vehicles` and logs a geofence alert if outside.
   static Future<void> setVehicleGeofenceDemoPosition({
     required TrackedVehicleMapItem item,
@@ -605,18 +651,26 @@ class OwnerApi {
     if (uid == null) return;
 
     if (placeOutside) {
-      try {
-        await supabase.from('notifications').insert({
-          'user_id': uid,
-          if (item.rentalId.isNotEmpty) 'rental_id': item.rentalId,
-          'type': 'geofence',
-          'title': '${item.vehicleTitle} left UTM Campus',
-          'body':
-              'Tracked vehicle crossed the ${radiusMeters.round()}m UTM Campus geofence boundary.',
-        });
-      } catch (e) {
-        debugPrint('Insert geofence notification skipped: $e');
-      }
+      final dist = _geoDistance.as(
+        LengthUnit.Meter,
+        const LatLng(_parkCenterLat, _parkCenterLng),
+        LatLng(targetLat, targetLng),
+      );
+      await logGeofenceBreachIfNeeded(
+        item: TrackedVehicleMapItem(
+          rentalId: item.rentalId,
+          vehicleId: item.vehicleId,
+          shortCode: item.shortCode,
+          vehicleTitle: item.vehicleTitle,
+          customerName: item.customerName,
+          lat: targetLat,
+          lng: targetLng,
+          distanceMeters: dist,
+          isOutsideGeofence: true,
+          timeLeftLabel: item.timeLeftLabel,
+        ),
+        radiusMeters: radiusMeters,
+      );
     } else if (item.rentalId.isNotEmpty) {
       try {
         await supabase

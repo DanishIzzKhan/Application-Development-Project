@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'dart:async';
 
 import '../services/api.dart';
 import '../services/owner_api.dart';
@@ -20,6 +21,8 @@ class _O7LiveMapScreenState extends State<O7LiveMapScreen> {
 
   final MapController _mapController = MapController();
   RealtimeChannel? _vehicleChannel;
+  Timer? _pollTimer;
+  final Set<String> _notifiedOutsideKeys = {};
 
   OwnerLiveMapData? _data;
   bool _loading = true;
@@ -36,10 +39,16 @@ class _O7LiveMapScreenState extends State<O7LiveMapScreen> {
     super.initState();
     _loadMap();
     _subscribeRealtimeGps();
+    _pollTimer = Timer.periodic(const Duration(seconds: 8), (_) {
+      if (mounted && !_updating) {
+        _loadMap(silent: true);
+      }
+    });
   }
 
   @override
   void dispose() {
+    _pollTimer?.cancel();
     if (_vehicleChannel != null) {
       supabase.removeChannel(_vehicleChannel!);
     }
@@ -77,6 +86,23 @@ class _O7LiveMapScreenState extends State<O7LiveMapScreen> {
     }
   }
 
+  Future<void> _handleRealtimeGeofenceBreach(
+    TrackedVehicleMapItem item,
+    double radiusMeters,
+  ) async {
+    await OwnerApi.logGeofenceBreachIfNeeded(
+      item: item,
+      radiusMeters: radiusMeters,
+    );
+    if (!mounted) return;
+    _showTopBanner(
+      title: 'Geofence breach detected',
+      message:
+          '${item.shortCode} crossed outside ${radiusMeters.round()}m UTM Campus boundary (${item.distanceMeters.round()}m away)',
+      isError: true,
+    );
+  }
+
   Future<void> _loadMap({bool silent = false}) async {
     if (!silent) {
       setState(() {
@@ -85,12 +111,42 @@ class _O7LiveMapScreenState extends State<O7LiveMapScreen> {
       });
     }
     try {
+      final previousMap = {
+        for (final v in (_data?.trackedVehicles ?? <TrackedVehicleMapItem>[]))
+          '${v.rentalId}_${v.vehicleId}': v,
+      };
+
       final result = await OwnerApi.fetchLiveMapData();
       if (!mounted) return;
       setState(() {
         _data = result;
         _loading = false;
       });
+
+      for (final item in result.trackedVehicles) {
+        final key = '${item.rentalId}_${item.vehicleId}';
+        if (item.isOutsideGeofence) {
+          final prev = previousMap[key];
+          final newlyCrossed = prev != null && !prev.isOutsideGeofence;
+          final firstSeenOutside =
+              prev == null && !_notifiedOutsideKeys.contains(key);
+          if (!_updating &&
+              (newlyCrossed || firstSeenOutside) &&
+              !_notifiedOutsideKeys.contains(key)) {
+            _notifiedOutsideKeys.add(key);
+            unawaited(
+              _handleRealtimeGeofenceBreach(
+                item,
+                result.geofenceRadiusMeters,
+              ),
+            );
+          } else {
+            _notifiedOutsideKeys.add(key);
+          }
+        } else {
+          _notifiedOutsideKeys.remove(key);
+        }
+      }
     } catch (e) {
       if (!mounted) return;
       setState(() {
