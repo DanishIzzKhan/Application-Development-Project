@@ -1,8 +1,10 @@
+import '../theme.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import '../models/vehicle.dart';
 import '../services/api.dart';
 import '../widgets/common.dart';
+import '../widgets/friendly_error.dart';
 
 class O10AddVehicleScreen extends StatefulWidget {
   final Vehicle? vehicle;
@@ -19,9 +21,9 @@ class O10AddVehicleScreen extends StatefulWidget {
 }
 
 class _O10AddVehicleScreenState extends State<O10AddVehicleScreen> {
-  static const Color _dark = Color(0xFF262626);
-  static const Color _muted = Color(0xFF6B6B6B);
-  static const Color _border = Color(0xFFD0D0D0);
+  static const Color _dark = AppColors.ink;
+  static const Color _muted = AppColors.text2;
+  static const Color _border = AppColors.divider;
 
   late final TextEditingController _idController;
   late final TextEditingController _priceController;
@@ -147,7 +149,7 @@ class _O10AddVehicleScreenState extends State<O10AddVehicleScreen> {
         showTopErrorAlert(
           context,
           title: 'Failed to save vehicle',
-          bullets: [e.toString()],
+          bullets: [friendlyError(e)],
         );
       }
     } finally {
@@ -188,7 +190,7 @@ class _O10AddVehicleScreenState extends State<O10AddVehicleScreen> {
         showTopErrorAlert(
           context,
           title: 'Failed to remove vehicle',
-          bullets: [e.toString()],
+          bullets: [friendlyError(e)],
         );
       }
     } finally {
@@ -202,9 +204,9 @@ class _O10AddVehicleScreenState extends State<O10AddVehicleScreen> {
         _pickedPhoto != null || (widget.vehicle?.photoUrl?.isNotEmpty ?? false);
 
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: AppColors.bg,
       appBar: AppBar(
-        backgroundColor: Colors.white,
+        backgroundColor: AppColors.bg,
         elevation: 0,
         scrolledUnderElevation: 0,
         leading: IconButton(
@@ -222,7 +224,7 @@ class _O10AddVehicleScreenState extends State<O10AddVehicleScreen> {
         ),
         bottom: PreferredSize(
           preferredSize: const Size.fromHeight(1),
-          child: Container(height: 1, color: const Color(0xFFEAEAEA)),
+          child: Container(height: 1, color: Colors.transparent),
         ),
       ),
       body: SafeArea(
@@ -440,11 +442,11 @@ class _O10AddVehicleScreenState extends State<O10AddVehicleScreen> {
                     child: ElevatedButton(
                       onPressed: _saving ? null : _handleSave,
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: _dark,
+                        backgroundColor: AppColors.teal,
                         foregroundColor: Colors.white,
                         elevation: 0,
                         shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(8),
+                          borderRadius: BorderRadius.circular(14),
                         ),
                       ),
                       child: _saving
@@ -494,15 +496,15 @@ class _O10AddVehicleScreenState extends State<O10AddVehicleScreen> {
       hintStyle: const TextStyle(color: _muted, fontSize: 14),
       contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
       enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(14),
         borderSide: const BorderSide(color: _border, width: 1.2),
       ),
       disabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(14),
         borderSide: const BorderSide(color: Color(0xFFE6E6E6), width: 1.2),
       ),
       focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(14),
         borderSide: const BorderSide(color: _dark, width: 1.5),
       ),
     );
