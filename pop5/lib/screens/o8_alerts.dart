@@ -1,3 +1,6 @@
+import '../theme.dart';
+import '../widgets/bike_loader.dart';
+import '../widgets/friendly_error.dart';
 import 'package:flutter/material.dart';
 import '../services/api.dart';
 
@@ -11,9 +14,9 @@ class O8AlertsScreen extends StatefulWidget {
 }
 
 class _O8AlertsScreenState extends State<O8AlertsScreen> {
-  static const Color _dark = Color(0xFF262626);
-  static const Color _muted = Color(0xFF6B6B6B);
-  static const Color _border = Color(0xFFD0D0D0);
+  static const Color _dark = AppColors.ink;
+  static const Color _muted = AppColors.text2;
+  static const Color _border = AppColors.divider;
   static const Color _successGreen = Color(0xFF1E7E34);
 
   List<dynamic> _alerts = [];
@@ -57,7 +60,7 @@ class _O8AlertsScreenState extends State<O8AlertsScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = e.toString();
+        _error = friendlyError(e);
         _loading = false;
       });
     }
@@ -114,7 +117,7 @@ class _O8AlertsScreenState extends State<O8AlertsScreen> {
         behavior: SnackBarBehavior.floating,
         backgroundColor: _successGreen,
         margin: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
         content: const Row(
           children: [
             Icon(Icons.check_circle_outline, color: Colors.white, size: 18),
@@ -180,9 +183,9 @@ class _O8AlertsScreenState extends State<O8AlertsScreen> {
     final hasUnread = _alerts.any((a) => a is Map && a['read_at'] == null);
 
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: AppColors.bg,
       appBar: AppBar(
-        backgroundColor: Colors.white,
+        backgroundColor: AppColors.bg,
         elevation: 0,
         scrolledUnderElevation: 0,
         leading: IconButton(
@@ -214,7 +217,7 @@ class _O8AlertsScreenState extends State<O8AlertsScreen> {
         ],
         bottom: PreferredSize(
           preferredSize: const Size.fromHeight(1),
-          child: Container(height: 1, color: const Color(0xFFEAEAEA)),
+          child: Container(height: 1, color: Colors.transparent),
         ),
       ),
       body: _buildBody(),
@@ -223,7 +226,7 @@ class _O8AlertsScreenState extends State<O8AlertsScreen> {
 
   Widget _buildBody() {
     if (_loading) {
-      return const Center(child: CircularProgressIndicator(color: _dark));
+      return const BikeLoading();
     }
 
     if (_error != null) {
@@ -282,12 +285,12 @@ class _O8AlertsScreenState extends State<O8AlertsScreen> {
 
           return InkWell(
             onTap: () => _handleTapAlert(_alerts[index] as Map),
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(18),
             child: Container(
               padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(
                 color: isUnread ? const Color(0xFFFAFAFA) : Colors.white,
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: BorderRadius.circular(18),
                 border: Border.all(
                   color: isUrgent ? _dark : _border,
                   width: isUrgent ? 1.5 : 1.2,
@@ -367,7 +370,7 @@ class _O8AlertsScreenState extends State<O8AlertsScreen> {
         behavior: SnackBarBehavior.floating,
         backgroundColor: _successGreen,
         margin: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
         duration: const Duration(seconds: 2),
         content: Row(
           children: [
