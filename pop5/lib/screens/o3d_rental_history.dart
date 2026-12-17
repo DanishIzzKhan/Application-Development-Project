@@ -206,7 +206,7 @@ class _RentalHistoryScreenState extends State<RentalHistoryScreen> {
                 style: FilledButton.styleFrom(
                   backgroundColor: AppColors.dark,
                   shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(8)),
+                      borderRadius: BorderRadius.circular(14)),
                 ),
                 child: Text('Search',
                     style: inter(15,
@@ -282,7 +282,7 @@ class _RentalHistoryScreenState extends State<RentalHistoryScreen> {
         Padding(
           padding: EdgeInsets.symmetric(vertical: 40),
           child:
-              Center(child: CircularProgressIndicator(color: AppColors.dark)),
+              BikeLoading(),
         ),
       ];
     }
@@ -385,7 +385,7 @@ class _FilterTabs extends StatelessWidget {
     return Container(
       height: 40,
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(14),
         border: Border.all(color: AppColors.dark, width: 1.5),
       ),
       child: ClipRRect(
@@ -420,7 +420,7 @@ class _FilterTabs extends StatelessWidget {
 }
 
 OutlineInputBorder _border(Color c) => OutlineInputBorder(
-      borderRadius: BorderRadius.circular(8),
+      borderRadius: BorderRadius.circular(14),
       borderSide: BorderSide(color: c, width: 1.5),
     );
 
