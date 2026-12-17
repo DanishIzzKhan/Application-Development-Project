@@ -186,12 +186,12 @@ class _ReportProblemScreenState extends State<ReportProblemScreen> {
                 hintStyle: inter(15, color: AppColors.hint),
                 contentPadding: const EdgeInsets.all(12),
                 enabledBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(8),
+                  borderRadius: BorderRadius.circular(14),
                   borderSide:
                       const BorderSide(color: AppColors.border, width: 1.5),
                 ),
                 focusedBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(8),
+                  borderRadius: BorderRadius.circular(14),
                   borderSide: const BorderSide(color: AppColors.ink, width: 1.5),
                 ),
               ),
@@ -204,7 +204,7 @@ class _ReportProblemScreenState extends State<ReportProblemScreen> {
                 radius: 10,
                 child: _photoBytes != null
                     ? ClipRRect(
-                        borderRadius: BorderRadius.circular(9),
+                        borderRadius: BorderRadius.circular(14),
                         child: SizedBox.expand(
                           child: Image.memory(_photoBytes!, fit: BoxFit.cover),
                         ),
