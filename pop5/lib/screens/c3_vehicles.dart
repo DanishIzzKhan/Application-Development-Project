@@ -7,8 +7,8 @@ import '../models/vehicle.dart';
 import '../services/api.dart';
 import '../services/customer_api.dart';
 import '../theme.dart';
+import '../widgets/app_nav.dart';
 import '../widgets/common.dart';
-import '../widgets/nav_icon.dart';
 import '../widgets/vehicle_photo.dart';
 import 'c4_filter_panel.dart';
 import 'c5_book_vehicle.dart';
@@ -127,7 +127,11 @@ class _VehiclesScreenState extends State<VehiclesScreen> {
     Navigator.of(context).pushReplacement(
       PageRouteBuilder(
         pageBuilder: (_, __, ___) => dest,
-        transitionDuration: Duration.zero,
+        transitionDuration: const Duration(milliseconds: 240),
+        transitionsBuilder: (_, a, __, child) => FadeTransition(
+          opacity: CurvedAnimation(parent: a, curve: Curves.easeOut),
+          child: child,
+        ),
       ),
     );
   }
@@ -144,75 +148,124 @@ class _VehiclesScreenState extends State<VehiclesScreen> {
             Expanded(
               child: RefreshIndicator(
                 onRefresh: _load,
+                color: AppColors.teal,
                 child: ListView(
-                  physics: const AlwaysScrollableScrollPhysics(),
-                  padding: const EdgeInsets.all(16),
+                  physics: const BouncingScrollPhysics(
+                      parent: AlwaysScrollableScrollPhysics()),
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
                   children: [
                     if (_active != null) ...[
-                      GestureDetector(
-                        onTap: _openActive,
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 12, vertical: 10),
-                          decoration: BoxDecoration(
-                            color: AppColors.ink,
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              Flexible(
-                                child: Text(
-                                  'Rental in progress · ${_active!.vehicle}',
-                                  overflow: TextOverflow.ellipsis,
-                                  style: inter(14,
-                                      weight: FontWeight.w600,
-                                      color: Colors.white),
+                      FadeSlideIn(
+                        child: Pressable(
+                          onTap: _openActive,
+                          child: Container(
+                            padding: const EdgeInsets.all(16),
+                            decoration: BoxDecoration(
+                              gradient: AppColors.heroGradient,
+                              borderRadius: BorderRadius.circular(22),
+                              boxShadow: [
+                                BoxShadow(
+                                  color:
+                                      AppColors.teal.withValues(alpha: 0.35),
+                                  blurRadius: 22,
+                                  offset: const Offset(0, 10),
                                 ),
-                              ),
-                              Text('${_remaining(_active!.end)} ›',
-                                  style: inter(14,
-                                      weight: FontWeight.w700,
-                                      color: Colors.white)),
-                            ],
+                              ],
+                            ),
+                            child: Row(
+                              children: [
+                                Container(
+                                  width: 42,
+                                  height: 42,
+                                  decoration: BoxDecoration(
+                                    color:
+                                        Colors.white.withValues(alpha: 0.2),
+                                    borderRadius: BorderRadius.circular(14),
+                                  ),
+                                  child: const Icon(Icons.pedal_bike,
+                                      color: Colors.white, size: 22),
+                                ),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text('Rental in progress',
+                                          style: inter(12,
+                                              weight: FontWeight.w600,
+                                              color: Colors.white
+                                                  .withValues(alpha: 0.8))),
+                                      const SizedBox(height: 2),
+                                      Text(_active!.vehicle,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: inter(15,
+                                              weight: FontWeight.w800,
+                                              color: Colors.white)),
+                                    ],
+                                  ),
+                                ),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 12, vertical: 7),
+                                  decoration: BoxDecoration(
+                                    color: Colors.white,
+                                    borderRadius: BorderRadius.circular(14),
+                                  ),
+                                  child: Text(_remaining(_active!.end),
+                                      style: inter(12.5,
+                                          weight: FontWeight.w800,
+                                          color: AppColors.teal)),
+                                ),
+                              ],
+                            ),
                           ),
                         ),
                       ),
-                      const SizedBox(height: 12),
+                      const SizedBox(height: 18),
                     ],
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Text('$availableCount available now',
-                            style: inter(14, color: AppColors.text2)),
-                        GestureDetector(
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text('$availableCount available now',
+                                style: inter(16, weight: FontWeight.w800)),
+                            const SizedBox(height: 2),
+                            Text('Pick a ride and go',
+                                style: inter(12.5, color: AppColors.text2)),
+                          ],
+                        ),
+                        Pressable(
                           onTap: _openFilter,
                           child: Container(
-                            height: 40,
-                            padding: const EdgeInsets.symmetric(horizontal: 12),
+                            height: 42,
+                            padding: const EdgeInsets.symmetric(horizontal: 14),
                             decoration: BoxDecoration(
                               color: Colors.white,
-                              borderRadius: BorderRadius.circular(8),
-                              border: Border.all(
-                                  color: AppColors.dark, width: 1.5),
+                              borderRadius: BorderRadius.circular(16),
+                              boxShadow: AppColors.softShadow,
                             ),
                             child: Row(
                               children: [
-                                const Icon(Icons.filter_alt_outlined, size: 18),
+                                const Icon(Icons.tune_rounded,
+                                    size: 18, color: AppColors.teal),
                                 const SizedBox(width: 6),
                                 Text(_filter.typeLabel,
-                                    style: inter(14, weight: FontWeight.w600)),
+                                    style: inter(13.5,
+                                        weight: FontWeight.w700)),
                               ],
                             ),
                           ),
                         ),
                       ],
                     ),
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 16),
                     if (_loading)
                       const Padding(
-                        padding: EdgeInsets.only(top: 48),
-                        child: Center(child: CircularProgressIndicator()),
+                        padding: EdgeInsets.only(top: 56),
+                        child: BikeLoading(label: 'Finding rides…'),
                       )
                     else if (_error != null)
                       Padding(
@@ -240,7 +293,7 @@ class _VehiclesScreenState extends State<VehiclesScreen> {
                 ),
               ),
             ),
-            _BottomNav(onSelect: _openTab, unread: _unread),
+            CustomerNavBar(currentIndex: 0, onSelect: _openTab, unread: _unread),
           ],
         ),
       ),
@@ -263,12 +316,15 @@ class _VehicleGrid extends StatelessWidget {
       itemCount: vehicles.length,
       gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
         crossAxisCount: 2,
-        mainAxisSpacing: 12,
-        crossAxisSpacing: 12,
-        mainAxisExtent: 268,
+        mainAxisSpacing: 14,
+        crossAxisSpacing: 14,
+        mainAxisExtent: 282,
       ),
-      itemBuilder: (_, i) =>
-          _VehicleCard(vehicle: vehicles[i], onBook: () => onBook(vehicles[i])),
+      itemBuilder: (_, i) => FadeSlideIn(
+        index: i,
+        child: _VehicleCard(
+            vehicle: vehicles[i], onBook: () => onBook(vehicles[i])),
+      ),
     );
   }
 }
@@ -281,110 +337,104 @@ class _VehicleCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final v = vehicle;
-    return Container(
-      clipBehavior: Clip.antiAlias,
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: AppColors.divider, width: 1.5),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          VehiclePhoto(vehicle: v, height: 110, radius: 0),
-          Expanded(
-            child: Padding(
-              padding: const EdgeInsets.all(10),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(v.name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: inter(15, weight: FontWeight.w600)),
-                  const SizedBox(height: 2),
-                  Text('${v.typeLabel} · ${v.priceLabel} / 20 min',
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: inter(12, color: AppColors.text2)),
-                  const SizedBox(height: 4),
-                  Text(v.statusLabel,
-                      style: inter(12,
-                          weight: FontWeight.w600, color: AppColors.dark)),
-                  const Spacer(),
-                  SizedBox(
-                    height: 38,
-                    child: FilledButton(
-                      onPressed: v.isAvailable ? onBook : null,
-                      style: FilledButton.styleFrom(
-                        backgroundColor: AppColors.dark,
-                        shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(8)),
+    final isScooter = v.typeLabel.toLowerCase().contains('scooter');
+    final statusColor = v.isAvailable
+        ? AppColors.green
+        : v.statusLabel.toLowerCase().contains('maint')
+            ? AppColors.amber
+            : AppColors.orange;
+    final statusBg = v.isAvailable
+        ? AppColors.greenSoft
+        : v.statusLabel.toLowerCase().contains('maint')
+            ? AppColors.amberSoft
+            : AppColors.orangeSoft;
+    return Pressable(
+      onTap: v.isAvailable ? onBook : null,
+      scale: 0.97,
+      child: Container(
+        clipBehavior: Clip.antiAlias,
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(24),
+          boxShadow: AppColors.softShadow,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Stack(
+              children: [
+                VehiclePhoto(vehicle: v, height: 118, radius: 0),
+                Positioned(
+                  left: 10,
+                  top: 10,
+                  child: Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: isScooter
+                          ? AppColors.violetSoft
+                          : AppColors.blueSoft,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Text(v.typeLabel,
+                        style: inter(10.5,
+                            weight: FontWeight.w800,
+                            color: isScooter
+                                ? AppColors.violet
+                                : AppColors.blue)),
+                  ),
+                ),
+              ],
+            ),
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(v.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: inter(15, weight: FontWeight.w800)),
+                    const SizedBox(height: 2),
+                    Text('${v.priceLabel} / 20 min',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: inter(12,
+                            weight: FontWeight.w600, color: AppColors.text2)),
+                    const SizedBox(height: 6),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 8, vertical: 3),
+                      decoration: BoxDecoration(
+                        color: statusBg,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Text(v.statusLabel,
+                          style: inter(11,
+                              weight: FontWeight.w700, color: statusColor)),
+                    ),
+                    const Spacer(),
+                    Container(
+                      height: 38,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        gradient:
+                            v.isAvailable ? AppColors.buttonGradient : null,
+                        color: v.isAvailable ? null : AppColors.surface,
+                        borderRadius: BorderRadius.circular(14),
                       ),
                       child: Text('Book',
                           style: inter(14,
-                              weight: FontWeight.w600, color: Colors.white)),
+                              weight: FontWeight.w700,
+                              color: v.isAvailable
+                                  ? Colors.white
+                                  : AppColors.hint)),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _BottomNav extends StatelessWidget {
-  final ValueChanged<int> onSelect;
-  final int unread;
-  const _BottomNav({required this.onSelect, required this.unread});
- 
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      height: 64,
-      decoration: const BoxDecoration(
-        color: Colors.white,
-        border: Border(top: BorderSide(color: AppColors.divider, width: 1.5)),
-      ),
-      child: Row(
-        children: [
-          _item(Icons.pedal_bike, 'Rent', true, null),
-          _item(Icons.receipt_long_outlined, 'My rentals', false,
-              () => onSelect(1)),
-          _item(Icons.notifications_none, 'Notifications', false,
-              () => onSelect(2),
-              badge: unread),
-          _item(Icons.settings_outlined, 'Settings', false,
-              () => onSelect(3)),
-        ],
-      ),
-    );
-  }
- 
-  Widget _item(IconData icon, String label, bool current, VoidCallback? onTap,
-      {int badge = 0}) {
-    final color = current ? AppColors.ink : AppColors.hint;
-    return Expanded(
-      child: InkWell(
-        onTap: onTap,
-        child: Stack(
-          alignment: Alignment.center,
-          children: [
-            Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                NavIcon(icon: icon, color: color, badge: badge),
-                const SizedBox(height: 3),
-                Text(label,
-                    style: inter(11,
-                        weight: current ? FontWeight.w700 : FontWeight.w400,
-                        color: color)),
-              ],
-            ),
-            
           ],
         ),
       ),
