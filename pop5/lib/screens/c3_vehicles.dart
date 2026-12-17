@@ -9,6 +9,7 @@ import '../services/customer_api.dart';
 import '../theme.dart';
 import '../widgets/app_nav.dart';
 import '../widgets/common.dart';
+import '../widgets/friendly_error.dart';
 import '../widgets/vehicle_photo.dart';
 import 'c4_filter_panel.dart';
 import 'c5_book_vehicle.dart';
@@ -72,9 +73,9 @@ class _VehiclesScreenState extends State<VehiclesScreen> {
         _types = results[3] as List<String>;
       });
     } on PostgrestException catch (e) {
-      if (mounted) setState(() => _error = e.message);
+      if (mounted) setState(() => _error = friendlyError(e));
     } catch (e) {
-      if (mounted) setState(() => _error = e.toString());
+      if (mounted) setState(() => _error = friendlyError(e));
     } finally {
       if (mounted) setState(() => _loading = false);
     }

@@ -4,6 +4,7 @@ import '../models/active_rental.dart';
 import '../services/api.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import '../widgets/friendly_error.dart';
 import 'c8_receipt.dart';
 
 enum _LateMethod { touchNGo, duitNow }
@@ -44,7 +45,7 @@ class _PayLateChargeScreenState extends State<PayLateChargeScreen> {
           .single();
       if (mounted) setState(() => _r = ActiveRental.fromMap(row));
     } catch (e) {
-      if (mounted) setState(() => _error = e.toString());
+      if (mounted) setState(() => _error = friendlyError(e));
     } finally {
       if (mounted) setState(() => _loading = false);
     }

@@ -5,6 +5,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../services/api.dart';
 import '../theme.dart';
 import '../widgets/app_nav.dart';
+import '../widgets/friendly_error.dart';
 import '../widgets/common.dart';
 import 'c1_login.dart';
 import 'c1e_reset_password.dart';
@@ -98,7 +99,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           .from('users')
           .update({column: value}).eq('id', userId);
     } catch (e) {
-      if (mounted) showToast(context, 'Could not save setting: $e');
+      if (mounted) showToast(context, friendlyError(e, 'Could not save setting'));
     }
   }
 
@@ -178,9 +179,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
         showToast(context, 'Profile photo updated.');
       }
     } on StorageException catch (e) {
-      if (mounted) showToast(context, 'Upload failed: ${e.message}');
+      if (mounted) showToast(context, friendlyError(e, 'Upload failed'));
     } catch (e) {
-      if (mounted) showToast(context, 'Could not update photo: $e');
+      if (mounted) showToast(context, friendlyError(e, 'Could not update photo'));
     } finally {
       if (mounted) setState(() => _uploadingAvatar = false);
     }
@@ -297,11 +298,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         ctx,
                         e.code == '23505'
                             ? 'That username or phone number is already taken.'
-                            : 'Could not update profile: ${e.message}');
+                            : friendlyError(e, 'Could not update profile'));
                   }
                 } catch (e) {
                   if (ctx.mounted) {
-                    showToast(ctx, 'Could not update profile: $e');
+                    showToast(ctx, friendlyError(e, 'Could not update profile'));
                   }
                 }
               },

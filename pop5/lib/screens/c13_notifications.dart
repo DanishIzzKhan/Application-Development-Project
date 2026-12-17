@@ -3,6 +3,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../theme.dart';
 import '../widgets/app_nav.dart';
+import '../widgets/friendly_error.dart';
 import '../widgets/common.dart';
 import 'c3_vehicles.dart';
 import 'c8_receipt.dart';
@@ -50,9 +51,9 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
         ];
       });
     } on PostgrestException catch (e) {
-      if (mounted) setState(() => _error = e.message);
+      if (mounted) setState(() => _error = friendlyError(e));
     } catch (e) {
-      if (mounted) setState(() => _error = e.toString());
+      if (mounted) setState(() => _error = friendlyError(e));
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -77,7 +78,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
       });
       showToast(context, 'All notifications marked as read.');
     } catch (e) {
-      if (mounted) showToast(context, 'Failed to update notifications: $e');
+      if (mounted) showToast(context, friendlyError(e, 'Failed to update notifications'));
     }
   }
 

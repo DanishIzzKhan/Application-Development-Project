@@ -6,6 +6,7 @@ import '../services/api.dart';
 import '../services/customer_api.dart';
 import '../theme.dart';
 import '../widgets/app_nav.dart';
+import '../widgets/friendly_error.dart';
 import '../widgets/common.dart';
 import 'c3_vehicles.dart';
 import 'c8_receipt.dart';
@@ -84,9 +85,9 @@ class _MyRentalsScreenState extends State<MyRentalsScreen> {
         _unread = unread;
       });
     } on PostgrestException catch (e) {
-      if (mounted) setState(() => _error = e.message);
+      if (mounted) setState(() => _error = friendlyError(e));
     } catch (e) {
-      if (mounted) setState(() => _error = e.toString());
+      if (mounted) setState(() => _error = friendlyError(e));
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -203,9 +204,9 @@ class _MyRentalsScreenState extends State<MyRentalsScreen> {
               ? 'Booking cancelled. The shop will refund RM ${refund.toStringAsFixed(2)}.'
               : 'Booking cancelled.');
     } on PostgrestException catch (e) {
-      if (mounted) showToast(context, e.message);
+      if (mounted) showToast(context, friendlyError(e));
     } catch (e) {
-      if (mounted) showToast(context, 'Could not cancel: $e');
+      if (mounted) showToast(context, friendlyError(e, 'Could not cancel'));
     }
     if (mounted) _load();
   }

@@ -3,6 +3,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../theme.dart';
 import '../widgets/common.dart';
+import '../widgets/friendly_error.dart';
 import 'c1e_reset_password.dart';
 
 class EnterResetCodeScreen extends StatefulWidget {
@@ -49,9 +50,9 @@ class _EnterResetCodeScreenState extends State<EnterResetCodeScreen> {
         showToast(context, 'Invalid or expired code.');
       }
     } on AuthException catch (e) {
-      if (mounted) showToast(context, e.message);
+      if (mounted) showToast(context, friendlyError(e));
     } catch (e) {
-      if (mounted) showToast(context, 'Verification failed: $e');
+      if (mounted) showToast(context, friendlyError(e, 'Verification failed'));
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -62,7 +63,7 @@ class _EnterResetCodeScreenState extends State<EnterResetCodeScreen> {
       await Supabase.instance.client.auth.resetPasswordForEmail(widget.email);
       if (mounted) showToast(context, 'A new code has been sent to ${widget.email}.');
     } on AuthException catch (e) {
-      if (mounted) showToast(context, e.message);
+      if (mounted) showToast(context, friendlyError(e));
     }
   }
 

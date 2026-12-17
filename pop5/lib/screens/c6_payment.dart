@@ -6,6 +6,7 @@ import '../services/api.dart';
 import '../services/hitpay_api.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import '../widgets/friendly_error.dart';
 import 'c7_waiting_for_payment.dart';
 import 'c8_receipt.dart';
 import 'c12b_booking_pass.dart';
@@ -89,7 +90,7 @@ class _PaymentScreenState extends State<PaymentScreen> {
           await HitpayApi.openCheckout(checkoutUrl);
         } catch (e) {
           // C7 still opens, so the customer can try again from there.
-          if (mounted) showToast(context, 'Could not open the payment page: $e');
+          if (mounted) showToast(context, friendlyError(e, 'Could not open the payment page'));
         }
         if (!mounted) return;
         paid = await Navigator.of(context).push<bool>(
@@ -114,9 +115,9 @@ class _PaymentScreenState extends State<PaymentScreen> {
       }
       Navigator.of(context).pop(true);
     } on PostgrestException catch (e) {
-      if (mounted) showToast(context, e.message);
+      if (mounted) showToast(context, friendlyError(e));
     } catch (e) {
-      if (mounted) showToast(context, 'Could not create booking: $e');
+      if (mounted) showToast(context, friendlyError(e, 'Could not create booking'));
     } finally {
       if (mounted) setState(() => _loading = false);
     }
