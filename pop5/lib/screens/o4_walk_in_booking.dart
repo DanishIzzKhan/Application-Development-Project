@@ -382,15 +382,14 @@ class _IcPhotoBox extends StatelessWidget {
   Widget build(BuildContext context) {
     return GestureDetector(
       onTap: onTap,
-      child: DashedBox(
-        height: 96,
+      child: IcFrame(
         child: photo != null
             ? Stack(
                 children: [
                   Positioned.fill(
                     child: ClipRRect(
                       borderRadius: BorderRadius.circular(14),
-                      child: Image.memory(photo!, fit: BoxFit.cover),
+                      child: Image.memory(photo!, fit: BoxFit.contain),
                     ),
                   ),
                   Positioned(

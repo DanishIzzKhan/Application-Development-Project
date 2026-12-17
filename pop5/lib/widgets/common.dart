@@ -369,6 +369,19 @@ class FormScroll extends StatelessWidget {
   }
 }
 
+/// Card-shaped frame (ID-card ratio) for IC photo previews, so the whole card
+/// is always visible and never stretched or cropped.
+class IcFrame extends StatelessWidget {
+  final Widget? child;
+  const IcFrame({super.key, this.child});
+
+  @override
+  Widget build(BuildContext context) => AspectRatio(
+        aspectRatio: 1.586,
+        child: DashedBox(child: child),
+      );
+}
+
 /// Dashed rounded rectangle (photo / IC upload placeholders).
 class DashedBox extends StatelessWidget {
   final double? width;
@@ -431,6 +444,9 @@ String formatDateTime(DateTime t) {
   String two(int n) => n.toString().padLeft(2, '0');
   return '${two(t.day)}/${two(t.month)}/${t.year}  $h12:${two(t.minute)} $ampm';
 }
+
+
+
 
 
 
