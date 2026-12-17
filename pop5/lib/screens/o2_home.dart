@@ -1,3 +1,6 @@
+import '../theme.dart';
+import '../widgets/bike_loader.dart';
+import '../widgets/motion.dart';
 import 'package:flutter/material.dart';
 import '../services/owner_api.dart';
 
@@ -20,9 +23,8 @@ class O2HomeScreen extends StatefulWidget {
 }
 
 class _O2HomeScreenState extends State<O2HomeScreen> {
-  static const Color _dark = Color(0xFF262626);
-  static const Color _muted = Color(0xFF6B6B6B);
-  static const Color _border = Color(0xFFD0D0D0);
+  static const Color _dark = AppColors.ink;
+  static const Color _muted = AppColors.text2;
 
   OwnerDashboardData? _data;
   bool _loading = true;
@@ -76,9 +78,9 @@ class _O2HomeScreenState extends State<O2HomeScreen> {
     final aiCount = d?.aiMaintenanceCount ?? 0;
 
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: AppColors.bg,
       appBar: AppBar(
-        backgroundColor: Colors.white,
+        backgroundColor: AppColors.bg,
         elevation: 0,
         scrolledUnderElevation: 0,
         title: const Text(
@@ -141,13 +143,13 @@ class _O2HomeScreenState extends State<O2HomeScreen> {
         ],
         bottom: PreferredSize(
           preferredSize: const Size.fromHeight(1),
-          child: Container(height: 1, color: const Color(0xFFEAEAEA)),
+          child: Container(height: 1, color: Colors.transparent),
         ),
       ),
       body: _loading && d == null
-          ? const Center(child: CircularProgressIndicator(color: _dark))
+          ? const BikeLoading()
           : RefreshIndicator(
-              color: _dark,
+              color: AppColors.teal,
               onRefresh: _loadDashboard,
               child: SingleChildScrollView(
                 physics: const AlwaysScrollableScrollPhysics(),
@@ -182,8 +184,8 @@ class _O2HomeScreenState extends State<O2HomeScreen> {
                       padding: const EdgeInsets.all(16),
                       decoration: BoxDecoration(
                         color: Colors.white,
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: _border, width: 1.2),
+                        borderRadius: BorderRadius.circular(18),
+                        boxShadow: AppColors.softShadow,
                       ),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -243,10 +245,13 @@ class _O2HomeScreenState extends State<O2HomeScreen> {
                                         horizontal: 2.5),
                                     height: barHeights[index],
                                     decoration: BoxDecoration(
+                                      gradient: isToday
+                                          ? AppColors.buttonGradient
+                                          : null,
                                       color: isToday
-                                          ? _dark
-                                          : const Color(0xFFBDBDBD),
-                                      borderRadius: BorderRadius.circular(4),
+                                          ? null
+                                          : AppColors.tealSoft,
+                                      borderRadius: BorderRadius.circular(6),
                                     ),
                                   ),
                                 );
@@ -262,18 +267,16 @@ class _O2HomeScreenState extends State<O2HomeScreen> {
                     InkWell(
                       onTap: widget.onOpenAlerts ??
                           () => _showStub(context, 'Alerts screen (O8)'),
-                      borderRadius: BorderRadius.circular(10),
+                      borderRadius: BorderRadius.circular(18),
                       child: Container(
                         width: double.infinity,
                         padding: const EdgeInsets.symmetric(
                             horizontal: 14, vertical: 14),
                         decoration: BoxDecoration(
-                          color: const Color(0xFFF7F7F7),
-                          borderRadius: BorderRadius.circular(10),
-                          border: Border.all(
-                            color: unreadCount > 0 ? _dark : _border,
-                            width: unreadCount > 0 ? 1.5 : 1.2,
-                          ),
+                          color: unreadCount > 0
+                              ? AppColors.amberSoft
+                              : AppColors.greenSoft,
+                          borderRadius: BorderRadius.circular(20),
                         ),
                         child: Row(
                           children: [
@@ -281,8 +284,10 @@ class _O2HomeScreenState extends State<O2HomeScreen> {
                               unreadCount > 0
                                   ? Icons.warning_amber_rounded
                                   : Icons.check_circle_outline,
-                              color: _dark,
-                              size: 22,
+                              color: unreadCount > 0
+                                  ? AppColors.amber
+                                  : AppColors.green,
+                              size: 24,
                             ),
                             const SizedBox(width: 10),
                             Expanded(
@@ -319,20 +324,20 @@ class _O2HomeScreenState extends State<O2HomeScreen> {
                       onTap: widget.onOpenMaintenance ??
                           () =>
                               _showStub(context, 'AI maintenance screen (O12)'),
-                      borderRadius: BorderRadius.circular(10),
+                      borderRadius: BorderRadius.circular(18),
                       child: Container(
                         width: double.infinity,
                         padding: const EdgeInsets.symmetric(
                             horizontal: 14, vertical: 14),
                         decoration: BoxDecoration(
                           color: Colors.white,
-                          borderRadius: BorderRadius.circular(10),
-                          border: Border.all(color: _border, width: 1.2),
+                          borderRadius: BorderRadius.circular(18),
+                          boxShadow: AppColors.softShadow,
                         ),
                         child: Row(
                           children: [
-                            const Icon(Icons.build_outlined,
-                                color: _dark, size: 20),
+                            const Icon(Icons.build_rounded,
+                                color: AppColors.violet, size: 20),
                             const SizedBox(width: 10),
                             Expanded(
                               child: RichText(
@@ -368,34 +373,45 @@ class _O2HomeScreenState extends State<O2HomeScreen> {
   }
 
   Widget _buildStatCard(String value, String label) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: _border, width: 1.2),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            value,
-            style: const TextStyle(
-              fontSize: 22,
-              fontWeight: FontWeight.w800,
-              color: _dark,
+    final (IconData icon, Color tint, Color soft) = switch (label) {
+      'Available' => (Icons.check_circle_rounded, AppColors.green, AppColors.greenSoft),
+      'On rental' => (Icons.pedal_bike, AppColors.blue, AppColors.blueSoft),
+      'Waiting for payment' =>
+        (Icons.hourglass_bottom_rounded, AppColors.amber, AppColors.amberSoft),
+      _ => (Icons.build_rounded, AppColors.violet, AppColors.violetSoft),
+    };
+    return FadeSlideIn(
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(22),
+          boxShadow: AppColors.softShadow,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            IconTile(icon: icon, color: tint, background: soft, size: 38),
+            const SizedBox(height: 12),
+            Text(
+              value,
+              style: const TextStyle(
+                fontSize: 26,
+                fontWeight: FontWeight.w800,
+                color: _dark,
+              ),
             ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            label,
-            style: const TextStyle(
-              fontSize: 12,
-              color: _muted,
-              fontWeight: FontWeight.w500,
+            const SizedBox(height: 2),
+            Text(
+              label,
+              style: const TextStyle(
+                fontSize: 12,
+                color: _muted,
+                fontWeight: FontWeight.w600,
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
