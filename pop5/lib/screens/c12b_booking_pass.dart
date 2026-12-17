@@ -79,7 +79,7 @@ class _BookingPassScreenState extends State<BookingPassScreen> {
       appBar: const AppHeader(title: 'Booking pass'),
       body: SafeArea(
         child: _loading
-            ? const Center(child: CircularProgressIndicator())
+            ? const BikeLoading()
             : row == null
                 ? Center(
                     child: Column(
@@ -106,7 +106,7 @@ class _BookingPassScreenState extends State<BookingPassScreen> {
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: AppColors.surface,
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(18),
         border: Border.all(color: AppColors.dark, width: 2),
       ),
       child: Row(
@@ -174,8 +174,8 @@ class _BookingPassScreenState extends State<BookingPassScreen> {
           padding: const EdgeInsets.all(20),
           decoration: BoxDecoration(
             color: Colors.white,
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: AppColors.divider, width: 1.5),
+            borderRadius: BorderRadius.circular(18),
+            boxShadow: AppColors.softShadow,
           ),
           child: Column(
             children: [
@@ -217,7 +217,7 @@ class _BookingPassScreenState extends State<BookingPassScreen> {
                       const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
                   decoration: BoxDecoration(
                     color: paid ? AppColors.dark : Colors.white,
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: BorderRadius.circular(18),
                     border: paid
                         ? null
                         : Border.all(color: AppColors.dark, width: 1.5),

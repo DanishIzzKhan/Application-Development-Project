@@ -5,8 +5,8 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../services/api.dart';
 import '../services/customer_api.dart';
 import '../theme.dart';
+import '../widgets/app_nav.dart';
 import '../widgets/common.dart';
-import '../widgets/nav_icon.dart';
 import 'c3_vehicles.dart';
 import 'c8_receipt.dart';
 import 'c9_active_rental.dart';
@@ -226,7 +226,11 @@ class _MyRentalsScreenState extends State<MyRentalsScreen> {
     Navigator.of(context).pushReplacement(
       PageRouteBuilder(
         pageBuilder: (_, __, ___) => dest,
-        transitionDuration: Duration.zero,
+        transitionDuration: const Duration(milliseconds: 240),
+        transitionsBuilder: (_, a, __, child) => FadeTransition(
+          opacity: CurvedAnimation(parent: a, curve: Curves.easeOut),
+          child: child,
+        ),
       ),
     );
   }
@@ -248,10 +252,7 @@ class _MyRentalsScreenState extends State<MyRentalsScreen> {
                     if (_loading)
                       const Padding(
                         padding: EdgeInsets.only(top: 64),
-                        child: Center(
-                          child:
-                              CircularProgressIndicator(color: AppColors.dark),
-                        ),
+                        child: BikeLoading(label: 'Loading rentals…'),
                       )
                     else if (_error != null)
                       Padding(
@@ -342,7 +343,7 @@ class _MyRentalsScreenState extends State<MyRentalsScreen> {
                 ),
               ),
             ),
-            _CustomerBottomNav(
+            CustomerNavBar(
               currentIndex: 1,
               unread: _unread,
               onSelect: _switchTab,
@@ -358,8 +359,8 @@ class _MyRentalsScreenState extends State<MyRentalsScreen> {
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: AppColors.divider, width: 1.5),
+        borderRadius: BorderRadius.circular(18),
+        boxShadow: AppColors.softShadow,
       ),
       child: Text(text, style: inter(13, color: AppColors.text2)),
     );
@@ -369,8 +370,8 @@ class _MyRentalsScreenState extends State<MyRentalsScreen> {
     return Container(
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: AppColors.divider, width: 1.5),
+        borderRadius: BorderRadius.circular(18),
+        boxShadow: AppColors.softShadow,
       ),
       child: Column(
         children: [
@@ -444,7 +445,7 @@ class _MyRentalsScreenState extends State<MyRentalsScreen> {
                         backgroundColor: AppColors.dark,
                         padding: const EdgeInsets.symmetric(horizontal: 16),
                         shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(8),
+                          borderRadius: BorderRadius.circular(14),
                         ),
                       ),
                       child: Text(buttonLabel,
@@ -458,7 +459,7 @@ class _MyRentalsScreenState extends State<MyRentalsScreen> {
                             color: AppColors.dark, width: 1.5),
                         padding: const EdgeInsets.symmetric(horizontal: 14),
                         shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(8),
+                          borderRadius: BorderRadius.circular(14),
                         ),
                       ),
                       child: Text(buttonLabel,
@@ -468,66 +469,6 @@ class _MyRentalsScreenState extends State<MyRentalsScreen> {
             ),
           ],
         ],
-      ),
-    );
-  }
-}
-
-class _CustomerBottomNav extends StatelessWidget {
-  final int currentIndex;
-  final int unread;
-  final ValueChanged<int> onSelect;
-
-  const _CustomerBottomNav({
-    required this.currentIndex,
-    required this.unread,
-    required this.onSelect,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      height: 64,
-      decoration: const BoxDecoration(
-        color: Colors.white,
-        border: Border(top: BorderSide(color: AppColors.divider, width: 1.5)),
-      ),
-      child: Row(
-        children: [
-          _item(Icons.pedal_bike, 'Rent', 0),
-          _item(Icons.receipt_long_outlined, 'My rentals', 1),
-          _item(Icons.notifications_none, 'Notifications', 2, badge: unread),
-          _item(Icons.settings_outlined, 'Settings', 3),
-        ],
-      ),
-    );
-  }
-
-  Widget _item(IconData icon, String label, int index, {int badge = 0}) {
-    final current = currentIndex == index;
-    final color = current ? AppColors.ink : AppColors.hint;
-    return Expanded(
-      child: InkWell(
-        onTap: () => onSelect(index),
-        child: Stack(
-          alignment: Alignment.center,
-          children: [
-            Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                NavIcon(icon: icon, color: color, badge: badge),
-                const SizedBox(height: 3),
-                Text(
-                  label,
-                  style: inter(11,
-                      weight: current ? FontWeight.w700 : FontWeight.w400,
-                      color: color),
-                ),
-              ],
-            ),
-            
-          ],
-        ),
       ),
     );
   }
