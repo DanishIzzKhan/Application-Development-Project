@@ -171,13 +171,12 @@ class _UploadBox extends StatelessWidget {
   Widget build(BuildContext context) {
     return GestureDetector(
       onTap: onTap,
-      child: DashedBox(
-        height: 100,
+      child: IcFrame(
         child: bytes != null
             ? ClipRRect(
                 borderRadius: BorderRadius.circular(14),
                 child: SizedBox.expand(
-                    child: Image.memory(bytes!, fit: BoxFit.cover)),
+                    child: Image.memory(bytes!, fit: BoxFit.contain)),
               )
             : Column(
                 mainAxisAlignment: MainAxisAlignment.center,
@@ -194,3 +193,6 @@ class _UploadBox extends StatelessWidget {
     );
   }
 }
+
+
+
