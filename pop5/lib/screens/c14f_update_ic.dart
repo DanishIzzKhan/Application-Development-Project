@@ -184,8 +184,7 @@ class _UpdateIcScreenState extends State<UpdateIcScreen> {
     final hasImage = picked != null || currentUrl != null;
     return GestureDetector(
       onTap: onTap,
-      child: DashedBox(
-        height: 120,
+      child: IcFrame(
         child: hasImage
             ? Stack(
                 children: [
@@ -193,8 +192,8 @@ class _UpdateIcScreenState extends State<UpdateIcScreen> {
                     child: ClipRRect(
                       borderRadius: BorderRadius.circular(14),
                       child: picked != null
-                          ? Image.memory(picked, fit: BoxFit.cover)
-                          : Image.network(currentUrl!, fit: BoxFit.cover,
+                          ? Image.memory(picked, fit: BoxFit.contain)
+                          : Image.network(currentUrl!, fit: BoxFit.contain,
                               errorBuilder: (_, __, ___) => Center(
                                     child: Text('Photo on file',
                                         style: inter(13, color: AppColors.text2)),
