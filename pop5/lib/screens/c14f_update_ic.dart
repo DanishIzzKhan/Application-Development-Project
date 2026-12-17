@@ -145,7 +145,7 @@ class _UpdateIcScreenState extends State<UpdateIcScreen> {
       appBar: const AppHeader(title: 'Update IC photos'),
       body: SafeArea(
         child: _loading
-            ? const Center(child: CircularProgressIndicator())
+            ? const BikeLoading()
             : FormScroll(
                 children: [
                   Row(
@@ -190,7 +190,7 @@ class _UpdateIcScreenState extends State<UpdateIcScreen> {
                 children: [
                   Positioned.fill(
                     child: ClipRRect(
-                      borderRadius: BorderRadius.circular(9),
+                      borderRadius: BorderRadius.circular(14),
                       child: picked != null
                           ? Image.memory(picked, fit: BoxFit.cover)
                           : Image.network(currentUrl!, fit: BoxFit.cover,
@@ -208,7 +208,7 @@ class _UpdateIcScreenState extends State<UpdateIcScreen> {
                           horizontal: 10, vertical: 4),
                       decoration: BoxDecoration(
                         color: Colors.white,
-                        borderRadius: BorderRadius.circular(12),
+                        borderRadius: BorderRadius.circular(18),
                         border: Border.all(color: AppColors.dark, width: 1.5),
                       ),
                       child: Text(picked != null ? 'New · tap to change' : 'Tap to replace',
