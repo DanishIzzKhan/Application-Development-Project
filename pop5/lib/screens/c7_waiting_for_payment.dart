@@ -207,7 +207,7 @@ class _WaitingPaymentScreenState extends State<WaitingPaymentScreen> {
                         )
                       : _isFailed
                           ? const Icon(Icons.error_outline,
-                              size: 48, color: Colors.red)
+                              size: 48, color: AppColors.red)
                           : const Icon(Icons.check_circle_outline,
                               size: 48, color: AppColors.dark),
                 ),
@@ -254,7 +254,7 @@ class _WaitingPaymentScreenState extends State<WaitingPaymentScreen> {
                     minimumSize: const Size(double.infinity, 48),
                     side: const BorderSide(color: AppColors.border, width: 1.5),
                     shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(8)),
+                        borderRadius: BorderRadius.circular(14)),
                   ),
                   child: Text('Cancel Booking',
                       style: inter(14,
@@ -277,7 +277,7 @@ class _WaitingPaymentScreenState extends State<WaitingPaymentScreen> {
                       side:
                           const BorderSide(color: AppColors.border, width: 1.5),
                       shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(8)),
+                          borderRadius: BorderRadius.circular(14)),
                     ),
                     child: Text('View receipt',
                         style: inter(14,
