@@ -1,5 +1,6 @@
 import '../theme.dart';
 import '../widgets/bike_loader.dart';
+import '../widgets/friendly_error.dart';
 import '../widgets/motion.dart';
 import 'package:flutter/material.dart';
 import '../services/owner_api.dart';
@@ -47,7 +48,7 @@ class _O2HomeScreenState extends State<O2HomeScreen> {
       if (!mounted) return;
       setState(() => _loading = false);
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Failed to load dashboard: $e')),
+        SnackBar(content: Text(friendlyError(e, 'Failed to load dashboard'))),
       );
     }
   }
