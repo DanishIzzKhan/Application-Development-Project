@@ -17,7 +17,7 @@ Future<bool?> showExtendSheet(BuildContext context, ActiveRental rental) {
     backgroundColor: Colors.white,
     isScrollControlled: true,
     shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+      borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
     ),
     builder: (_) => _ExtendSheet(rental: rental),
   );
@@ -108,8 +108,8 @@ class _ExtendSheetState extends State<_ExtendSheet> {
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
                 color: AppColors.surface,
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: AppColors.divider, width: 1.5),
+                borderRadius: BorderRadius.circular(18),
+                boxShadow: AppColors.softShadow,
               ),
               child: Column(
                 children: [
@@ -123,7 +123,7 @@ class _ExtendSheetState extends State<_ExtendSheet> {
             ),
             if (_error != null) ...[
               const SizedBox(height: 10),
-              Text(_error!, style: inter(13, color: Colors.red.shade700)),
+              Text(_error!, style: inter(13, color: AppColors.red)),
             ],
             const SizedBox(height: 14),
             PrimaryButton(
@@ -153,7 +153,7 @@ class _ExtendSheetState extends State<_ExtendSheet> {
           alignment: Alignment.center,
           decoration: BoxDecoration(
             color: Colors.white,
-            borderRadius: BorderRadius.circular(8),
+            borderRadius: BorderRadius.circular(14),
             border: Border.all(color: AppColors.dark, width: 1.5),
           ),
           child: Text(symbol, style: inter(22)),
