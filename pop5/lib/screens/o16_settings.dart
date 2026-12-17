@@ -1,3 +1,6 @@
+import '../theme.dart';
+import '../widgets/bike_loader.dart';
+import '../widgets/friendly_error.dart';
 import 'package:flutter/material.dart';
 import '../services/api.dart';
 
@@ -11,9 +14,9 @@ class O16SettingsScreen extends StatefulWidget {
 }
 
 class _O16SettingsScreenState extends State<O16SettingsScreen> {
-  static const Color _dark = Color(0xFF262626);
-  static const Color _muted = Color(0xFF6B6B6B);
-  static const Color _border = Color(0xFFD0D0D0);
+  static const Color _dark = AppColors.ink;
+  static const Color _muted = AppColors.text2;
+  static const Color _border = AppColors.divider;
   static const Color _successGreen = Color(0xFF1E7E34);
 
   final _defaultPriceController = TextEditingController(text: 'RM 8.00');
@@ -25,7 +28,6 @@ class _O16SettingsScreenState extends State<O16SettingsScreen> {
   bool _notifyOverdue = true;
   bool _notifyLeavesPark = true;
   bool _notifyLostSignal = true;
-  int _geofenceRadiusMeters = 500;
 
   bool _loading = true;
   bool _saving = false;
@@ -67,8 +69,6 @@ class _O16SettingsScreenState extends State<O16SettingsScreen> {
           double.tryParse(data['late_rate']?.toString() ?? '') ?? 10.0;
       final limit =
           int.tryParse(data['auto_charge_limit']?.toString() ?? '') ?? 3;
-      final radius =
-          int.tryParse(data['geofence_radius_meters']?.toString() ?? '') ?? 500;
 
       setState(() {
         _defaultPriceController.text = 'RM ${defaultRate.toStringAsFixed(2)}';
@@ -80,13 +80,11 @@ class _O16SettingsScreenState extends State<O16SettingsScreen> {
         _notifyLeavesPark = data['notify_leaves_park'] != false;
         _notifyLostSignal = data['notify_lost_signal'] != false;
         _loading = false;
-        _geofenceRadiusMeters =
-            [300, 500, 800, 1000].contains(radius) ? radius : 500;
       });
     } catch (e) {
       if (!mounted) return;
       setState(() => _loading = false);
-      _showToast('Failed to load settings: $e', isError: true);
+      _showToast(friendlyError(e, 'Failed to load settings'), isError: true);
     }
   }
 
@@ -117,7 +115,6 @@ class _O16SettingsScreenState extends State<O16SettingsScreen> {
         'notify_overdue': _notifyOverdue,
         'notify_leaves_park': _notifyLeavesPark,
         'notify_lost_signal': _notifyLostSignal,
-        'geofence_radius_meters': _geofenceRadiusMeters,
       });
       if (!mounted) return;
       setState(() {
@@ -130,7 +127,7 @@ class _O16SettingsScreenState extends State<O16SettingsScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() => _saving = false);
-      _showToast('Failed to save settings: $e', isError: true);
+      _showToast(friendlyError(e, 'Failed to save settings'), isError: true);
     }
   }
 
@@ -159,7 +156,7 @@ class _O16SettingsScreenState extends State<O16SettingsScreen> {
         behavior: SnackBarBehavior.floating,
         backgroundColor: isError ? const Color(0xFFB00020) : _successGreen,
         margin: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
         duration: const Duration(seconds: 2),
         content: Row(
           children: [
@@ -184,9 +181,9 @@ class _O16SettingsScreenState extends State<O16SettingsScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: AppColors.bg,
       appBar: AppBar(
-        backgroundColor: Colors.white,
+        backgroundColor: AppColors.bg,
         elevation: 0,
         scrolledUnderElevation: 0,
         leading: IconButton(
@@ -204,11 +201,11 @@ class _O16SettingsScreenState extends State<O16SettingsScreen> {
         ),
         bottom: PreferredSize(
           preferredSize: const Size.fromHeight(1),
-          child: Container(height: 1, color: const Color(0xFFEAEAEA)),
+          child: Container(height: 1, color: Colors.transparent),
         ),
       ),
       body: _loading
-          ? const Center(child: CircularProgressIndicator(color: _dark))
+          ? const BikeLoading()
           : SingleChildScrollView(
               padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
               child: Column(
@@ -219,8 +216,8 @@ class _O16SettingsScreenState extends State<O16SettingsScreen> {
                     padding: const EdgeInsets.all(14),
                     decoration: BoxDecoration(
                       color: Colors.white,
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: _border, width: 1.2),
+                      borderRadius: BorderRadius.circular(18),
+                      boxShadow: AppColors.softShadow,
                     ),
                     child: Row(
                       children: [
@@ -354,7 +351,7 @@ class _O16SettingsScreenState extends State<O16SettingsScreen> {
                       Switch(
                         value: _autoChargeLate,
                         activeColor: Colors.white,
-                        activeTrackColor: _dark,
+                        activeTrackColor: AppColors.teal,
                         onChanged: (val) =>
                             setState(() => _autoChargeLate = val),
                       ),
@@ -392,7 +389,7 @@ class _O16SettingsScreenState extends State<O16SettingsScreen> {
                           ),
                           decoration: BoxDecoration(
                             color: Colors.white,
-                            borderRadius: BorderRadius.circular(8),
+                            borderRadius: BorderRadius.circular(14),
                             border: Border.all(color: _dark, width: 1.2),
                           ),
                           child: Row(
@@ -433,8 +430,8 @@ class _O16SettingsScreenState extends State<O16SettingsScreen> {
                   Container(
                     decoration: BoxDecoration(
                       color: Colors.white,
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: _border, width: 1.2),
+                      borderRadius: BorderRadius.circular(18),
+                      boxShadow: AppColors.softShadow,
                     ),
                     child: Column(
                       children: [
@@ -459,69 +456,6 @@ class _O16SettingsScreenState extends State<O16SettingsScreen> {
                     ),
                   ),
                   const SizedBox(height: 20),
-                  const Divider(height: 1, color: _border),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 10,
-                    ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        const Text(
-                          'Geofence radius',
-                          style: TextStyle(
-                            fontSize: 13.5,
-                            fontWeight: FontWeight.w600,
-                            color: _dark,
-                          ),
-                        ),
-                        PopupMenuButton<int>(
-                          initialValue: _geofenceRadiusMeters,
-                          onSelected: (val) =>
-                              setState(() => _geofenceRadiusMeters = val),
-                          itemBuilder: (context) => [300, 500, 800, 1000]
-                              .map(
-                                (m) => PopupMenuItem<int>(
-                                  value: m,
-                                  child: Text('${m}m'),
-                                ),
-                              )
-                              .toList(),
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 12,
-                              vertical: 7,
-                            ),
-                            decoration: BoxDecoration(
-                              color: Colors.white,
-                              borderRadius: BorderRadius.circular(8),
-                              border: Border.all(color: _dark, width: 1.2),
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Text(
-                                  '${_geofenceRadiusMeters}m',
-                                  style: const TextStyle(
-                                    fontSize: 12.5,
-                                    fontWeight: FontWeight.w700,
-                                    color: _dark,
-                                  ),
-                                ),
-                                const SizedBox(width: 4),
-                                const Icon(
-                                  Icons.keyboard_arrow_down,
-                                  size: 16,
-                                  color: _dark,
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
 
                   // Save settings button
                   SizedBox(
@@ -530,11 +464,11 @@ class _O16SettingsScreenState extends State<O16SettingsScreen> {
                     child: ElevatedButton(
                       onPressed: _saving ? null : _saveSettings,
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: _dark,
+                        backgroundColor: AppColors.teal,
                         foregroundColor: Colors.white,
                         elevation: 0,
                         shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(10),
+                          borderRadius: BorderRadius.circular(18),
                         ),
                       ),
                       child: _saving
@@ -575,7 +509,7 @@ class _O16SettingsScreenState extends State<O16SettingsScreen> {
                       style: OutlinedButton.styleFrom(
                         side: const BorderSide(color: _border, width: 1.2),
                         shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(10),
+                          borderRadius: BorderRadius.circular(18),
                         ),
                       ),
                     ),
@@ -590,11 +524,11 @@ class _O16SettingsScreenState extends State<O16SettingsScreen> {
     return InputDecoration(
       contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(14),
         borderSide: const BorderSide(color: _border, width: 1.2),
       ),
       focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(14),
         borderSide: const BorderSide(color: _dark, width: 1.5),
       ),
     );
@@ -621,7 +555,7 @@ class _O16SettingsScreenState extends State<O16SettingsScreen> {
           Switch(
             value: value,
             activeColor: Colors.white,
-            activeTrackColor: _dark,
+            activeTrackColor: AppColors.teal,
             onChanged: onChanged,
           ),
         ],
