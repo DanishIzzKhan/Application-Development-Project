@@ -9,6 +9,7 @@ import '../models/rental.dart';
 import '../services/owner_api.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import '../widgets/friendly_error.dart';
 import '../widgets/rental_widgets.dart';
 import 'o3c_customer_details.dart';
 import 'o6b_collect_payment.dart';
@@ -288,7 +289,7 @@ class _EndRentalScreenState extends State<EndRentalScreen> {
       if (mounted) {
         showTopNotice(context,
             title: "Couldn't end the rental",
-            lines: [e.message],
+            lines: [friendlyError(e)],
             type: NoticeType.error);
       }
     } catch (e) {
@@ -386,7 +387,7 @@ class _EndRentalScreenState extends State<EndRentalScreen> {
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
                           ClipRRect(
-                            borderRadius: BorderRadius.circular(6),
+                            borderRadius: BorderRadius.circular(10),
                             child: Image.memory(_issuePhoto!,
                                 width: 88, height: 60, fit: BoxFit.cover),
                           ),
@@ -461,12 +462,12 @@ class _EndRentalScreenState extends State<EndRentalScreen> {
             'Actual return time',
             InkWell(
               onTap: _pickReturnTime,
-              borderRadius: BorderRadius.circular(16),
+              borderRadius: BorderRadius.circular(28),
               child: Container(
                 padding:
                     const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
                 decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(16),
+                  borderRadius: BorderRadius.circular(28),
                   border: Border.all(color: AppColors.dark, width: 1.5),
                 ),
                 child: Text('${formatClock(_returnTime)} ✎',
