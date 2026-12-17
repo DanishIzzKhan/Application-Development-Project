@@ -217,6 +217,45 @@ class RentalSummaryCard extends StatelessWidget {
 /// [load] = real bookings: called only after the owner confirms. It records
 /// the view in ic_access_log and downloads the photos from the private
 /// bucket. If it fails, no photo is shown.
+/// Full-screen view of one IC photo: pinch to zoom, drag to move.
+void _showIcFullScreen(BuildContext context, String label, Uint8List photo) {
+  showDialog<void>(
+    context: context,
+    builder: (ctx) => Dialog.fullscreen(
+      backgroundColor: Colors.black,
+      child: Stack(
+        children: [
+          Positioned.fill(
+            child: InteractiveViewer(
+              minScale: 1,
+              maxScale: 6,
+              child: Center(child: Image.memory(photo, fit: BoxFit.contain)),
+            ),
+          ),
+          Positioned(
+            top: MediaQuery.of(ctx).padding.top + 8,
+            left: 16,
+            right: 16,
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(label,
+                      style: inter(15,
+                          weight: FontWeight.w700, color: Colors.white)),
+                ),
+                IconButton(
+                  onPressed: () => Navigator.of(ctx).pop(),
+                  icon: const Icon(Icons.close_rounded, color: Colors.white),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
 Future<void> showIcViewer(BuildContext context, String customer,
     {Uint8List? front,
     Uint8List? back,
@@ -270,9 +309,29 @@ Future<void> showIcViewer(BuildContext context, String customer,
           Text(label, style: inter(13, weight: FontWeight.w600)),
           const SizedBox(height: 4),
           photo != null
-              ? ClipRRect(
-                  borderRadius: BorderRadius.circular(12),
-                  child: Image.memory(photo, fit: BoxFit.contain),
+              ? GestureDetector(
+                  onTap: () => _showIcFullScreen(context, label, photo),
+                  child: Stack(
+                    children: [
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(12),
+                        child: Image.memory(photo, fit: BoxFit.contain),
+                      ),
+                      Positioned(
+                        right: 8,
+                        bottom: 8,
+                        child: Container(
+                          padding: const EdgeInsets.all(6),
+                          decoration: BoxDecoration(
+                            color: Colors.black.withValues(alpha: 0.55),
+                            shape: BoxShape.circle,
+                          ),
+                          child: const Icon(Icons.zoom_out_map_rounded,
+                              size: 16, color: Colors.white),
+                        ),
+                      ),
+                    ],
+                  ),
                 )
               : Container(
                   height: 110,
