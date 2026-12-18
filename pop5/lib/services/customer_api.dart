@@ -2,8 +2,82 @@ import 'api.dart'; // global `supabase` client
 
 /// Customer-side calls for C3 / C4 / C7 / C12 that are not in Api.
 /// Kept in its own file so it never conflicts with edits to api.dart.
+/// A late charge the owner added to the customer's account ("Pay later").
+class PendingLateCharge {
+  final String paymentId; // payments.id
+  final String rentalId;
+  final double amount;
+  final String vehicle;
+  const PendingLateCharge({
+    required this.paymentId,
+    required this.rentalId,
+    required this.amount,
+    required this.vehicle,
+  });
+}
+
+/// The card the customer saved for automatic late charges (HitPay keeps the
+/// card itself; we only know the brand and the last 4 digits).
+class SavedCard {
+  final String brand;
+  final String last4;
+  const SavedCard(this.brand, this.last4);
+  String get label => '${brand.isEmpty ? 'Card' : brand} •••• $last4';
+}
+
 class CustomerApi {
   CustomerApi._();
+
+  /// The customer's saved card, or null when none is saved yet.
+  static Future<SavedCard?> fetchSavedCard() async {
+    final uid = supabase.auth.currentUser?.id;
+    if (uid == null) return null;
+    try {
+      final row = await supabase
+          .from('saved_cards')
+          .select('brand, last4')
+          .eq('user_id', uid)
+          .maybeSingle();
+      final last4 = row?['last4'];
+      if (row == null || last4 == null || last4.toString().isEmpty) return null;
+      final b = (row['brand'] ?? '').toString();
+      return SavedCard(b.isEmpty ? '' : b[0].toUpperCase() + b.substring(1), last4.toString());
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Unpaid late charges of the signed-in customer (payments.status = 'pending',
+  /// payment_type = 'late_block'). RLS only returns the customer's own rows.
+  /// Returns an empty list on any error so the home screen still opens.
+  static Future<List<PendingLateCharge>> fetchPendingLateCharges() async {
+    try {
+      final rows = await supabase
+          .from('payments')
+          .select(
+              'id, rental_id, amount, rentals(id, vehicles(id, type, display_name))')
+          .eq('payment_type', 'late_block')
+          .eq('status', 'pending')
+          .order('created_at');
+      return [
+        for (final r in rows)
+          PendingLateCharge(
+            paymentId: '${r['id']}',
+            rentalId: '${r['rental_id']}',
+            amount: double.tryParse('${r['amount']}') ?? 0,
+            vehicle: _vehicleLabel((r['rentals'] as Map?)?['vehicles'] as Map?),
+          ),
+      ];
+    } catch (_) {
+      return [];
+    }
+  }
+
+  static String _vehicleLabel(Map? v) {
+    if (v == null) return 'your rental';
+    final custom = '${v['display_name'] ?? ''}'.trim();
+    return custom.isNotEmpty ? custom : '${v['type']} ${v['id']}';
+  }
 
   static const _fallbackTypes = ['Bicycle', 'Scooter'];
   static const _typeOrder = ['Bicycle', 'Scooter'];
@@ -49,4 +123,4 @@ class CustomerApi {
     }
     return 0;
   }
-}
+}

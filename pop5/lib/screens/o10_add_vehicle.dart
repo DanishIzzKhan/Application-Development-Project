@@ -26,6 +26,7 @@ class _O10AddVehicleScreenState extends State<O10AddVehicleScreen> {
   static const Color _border = AppColors.divider;
 
   late final TextEditingController _idController;
+  late final TextEditingController _nameController;
   late final TextEditingController _priceController;
   late final TextEditingController _overchargeController;
   late String _selectedType;
@@ -48,6 +49,7 @@ class _O10AddVehicleScreenState extends State<O10AddVehicleScreen> {
     super.initState();
     final v = widget.vehicle;
     _idController = TextEditingController(text: v?.id ?? '');
+    _nameController = TextEditingController(text: v?.displayName ?? '');
     _priceController = TextEditingController(
       text: v != null ? v.pricePer20Min.toStringAsFixed(2) : '10.00',
     );
@@ -84,6 +86,7 @@ class _O10AddVehicleScreenState extends State<O10AddVehicleScreen> {
   @override
   void dispose() {
     _idController.dispose();
+    _nameController.dispose();
     _priceController.dispose();
     _overchargeController.dispose();
     super.dispose();
@@ -140,6 +143,7 @@ class _O10AddVehicleScreenState extends State<O10AddVehicleScreen> {
         ratePerBlock: price!,
         lateRatePerBlock: overcharge!,
         status: _mapUiStatusToDb(_selectedStatus),
+        displayName: _nameController.text,
         photoFile: _pickedPhoto,
         existingPhotoUrl: widget.vehicle?.photoUrl,
       );
@@ -247,41 +251,85 @@ class _O10AddVehicleScreenState extends State<O10AddVehicleScreen> {
                         ),
                         child: Container(
                           width: double.infinity,
-                          height: 112,
+                          height: 170,
                           alignment: Alignment.center,
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(
-                                hasExistingPhoto
-                                    ? Icons.check_circle_outline
-                                    : Icons.camera_alt_outlined,
-                                size: 28,
-                                color: _muted,
-                              ),
-                              const SizedBox(height: 8),
-                              Text(
-                                _pickedPhoto != null
-                                    ? 'Selected: ${_pickedPhoto!.name}'
-                                    : hasExistingPhoto
-                                        ? 'Photo attached (tap to change)'
-                                        : 'Add vehicle photo',
-                                style: const TextStyle(
-                                  fontSize: 13,
-                                  color: _muted,
-                                  fontWeight: FontWeight.w500,
-                                ),
-                              ),
-                            ],
-                          ),
+                          child: _pickedPhoto != null
+                              ? ClipRRect(
+                                  borderRadius: BorderRadius.circular(10),
+                                  child: FutureBuilder<dynamic>(
+                                    future: _pickedPhoto!.readAsBytes(),
+                                    builder: (_, snap) => snap.hasData
+                                        ? Image.memory(snap.data,
+                                            fit: BoxFit.contain,
+                                            width: double.infinity,
+                                            height: 170)
+                                        : const SizedBox.shrink(),
+                                  ),
+                                )
+                              : hasExistingPhoto
+                                  ? ClipRRect(
+                                      borderRadius: BorderRadius.circular(10),
+                                      child: Image.network(
+                                        widget.vehicle!.photoUrl!,
+                                        fit: BoxFit.contain,
+                                        width: double.infinity,
+                                        height: 170,
+                                        errorBuilder: (_, __, ___) =>
+                                            const Icon(Icons.image_not_supported_outlined,
+                                                size: 28, color: _muted),
+                                      ),
+                                    )
+                                  : Column(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: const [
+                                        Icon(Icons.camera_alt_outlined,
+                                            size: 28, color: _muted),
+                                        SizedBox(height: 8),
+                                        Text('Add vehicle photo',
+                                            style: TextStyle(
+                                              fontSize: 13,
+                                              color: _muted,
+                                              fontWeight: FontWeight.w500,
+                                            )),
+                                      ],
+                                    ),
                         ),
                       ),
                     ),
+                    if (hasExistingPhoto || _pickedPhoto != null)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 6),
+                        child: Text('Tap the picture to change it',
+                            style: const TextStyle(fontSize: 12, color: _muted)),
+                      ),
                     const SizedBox(height: 20),
 
                     // Vehicle code or name
                     const Text(
-                      'Vehicle code or name',
+                      'Name shown in the app',
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                        color: _dark,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    TextField(
+                      controller: _nameController,
+                      textCapitalization: TextCapitalization.words,
+                      style: const TextStyle(fontSize: 14, color: _dark),
+                      decoration:
+                          _inputDecoration('e.g. Red City Bike (optional)'),
+                    ),
+                    const SizedBox(height: 6),
+                    const Text(
+                      'You can change this any time. Leave empty to use the code.',
+                      style: TextStyle(fontSize: 12, color: _muted),
+                    ),
+                    const SizedBox(height: 20),
+
+                    const Text(
+                      'Vehicle code',
                       style: TextStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.w700,

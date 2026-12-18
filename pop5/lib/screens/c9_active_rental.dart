@@ -12,7 +12,6 @@ import '../widgets/common.dart';
 import '../widgets/friendly_error.dart';
 import 'c3_vehicles.dart';
 import 'c8_receipt.dart';
-import 'c9d_pay_late_charge.dart';
 import 'c10_extend_rental.dart';
 import 'c11_report_problem.dart';
 import 'c12_my_rentals.dart';
@@ -81,7 +80,7 @@ class _ActiveRentalScreenState extends State<ActiveRentalScreen> {
     try {
       final row = await supabase
           .from('rentals')
-          .select('*, vehicles(id, type)')
+          .select('*, vehicles(id, type, display_name)')
           .eq('id', widget.bookingId)
           .single();
       if (!mounted) return;
@@ -139,11 +138,6 @@ class _ActiveRentalScreenState extends State<ActiveRentalScreen> {
   void _report() {
     Navigator.of(context).push(MaterialPageRoute(
         builder: (_) => ReportProblemScreen(bookingId: widget.bookingId)));
-  }
-
-  void _payLate() {
-    Navigator.of(context).push(MaterialPageRoute(
-        builder: (_) => PayLateChargeScreen(rentalId: widget.bookingId)));
   }
 
   void _openTab(int index) {
@@ -329,7 +323,7 @@ class _ActiveRentalScreenState extends State<ActiveRentalScreen> {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Text(returned ? 'Late charge' : 'Auto-charged so far',
+                    Text(returned ? 'Late charge' : 'Late charge so far',
                         style: inter(14, weight: FontWeight.w600)),
                     Text(
                         blocks == 0
@@ -343,20 +337,12 @@ class _ActiveRentalScreenState extends State<ActiveRentalScreen> {
                   returned
                       ? (blocks == 0
                           ? 'Returned within the ${r.graceMinutes} min free period. Nothing to pay.'
-                          : 'Pay ${rmOrX(r.lateCharge(at))} at the counter.')
+                          : 'The owner will add ${rmOrX(r.lateCharge(at))} to your account when the vehicle is checked. Pay it in the app or at the counter.')
                       : blocks == 0
                       ? 'You are inside the ${r.graceMinutes} min free period. Charges start after ${clockLabel(r.nextChargeAt(_now))}.'
-                      : 'Charged automatically to your saved card. Return by ${clockLabel(r.nextChargeAt(_now))} to avoid the next ${rmOrX(r.lateRate)} charge.',
+                      : 'Late time adds ${rmOrX(r.lateRate)} every 20 minutes. Return by ${clockLabel(r.nextChargeAt(_now))} to avoid the next charge. You pay it in the app or at the counter after the owner checks the vehicle.',
                   style: inter(12, color: AppColors.text2),
                 ),
-                if (!returned) ...[
-                  const SizedBox(height: 6),
-                  GestureDetector(
-                    onTap: _payLate,
-                    child: Text('Charge failed? Pay here ›',
-                        style: inter(13, weight: FontWeight.w600)),
-                  ),
-                ],
               ],
             ),
           ),

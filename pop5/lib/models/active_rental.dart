@@ -29,13 +29,13 @@ class ActiveRental {
     required this.total,
   });
 
-  /// Needs the select: `*, vehicles(id, type)`.
+  /// Needs the select: `*, vehicles(id, type, display_name)`.
   factory ActiveRental.fromMap(Map<String, dynamic> m) {
     final v = m['vehicles'];
     DateTime t(Object? s) => DateTime.parse('$s').toLocal();
     return ActiveRental(
       id: m['id'] as String,
-      vehicleName: v == null ? 'Vehicle' : '${v['type']} ${v['id']}',
+      vehicleName: v == null ? 'Vehicle' : (((v['display_name'] ?? '') as String).trim().isNotEmpty ? (v['display_name'] as String).trim() : '${v['type']} ${v['id']}'),
       status: m['status'] as String,
       start: t(m['scheduled_start_time']),
       end: t(m['scheduled_end_time']),
@@ -81,4 +81,4 @@ String clockLabel(DateTime t) {
   final h12 = t.hour % 12 == 0 ? 12 : t.hour % 12;
   final ampm = t.hour >= 12 ? 'PM' : 'AM';
   return '$h12:${t.minute.toString().padLeft(2, '0')} $ampm';
-}
+}

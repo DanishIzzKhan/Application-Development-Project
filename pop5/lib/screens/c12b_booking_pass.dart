@@ -53,7 +53,7 @@ class _BookingPassScreenState extends State<BookingPassScreen> {
     try {
       final row = await supabase
           .from('rentals')
-          .select('*, vehicles(id, type)')
+          .select('*, vehicles(id, type, display_name)')
           .eq('id', widget.rentalId)
           .single();
       if (!mounted) return;
@@ -247,4 +247,4 @@ class _BookingPassScreenState extends State<BookingPassScreen> {
       ),
     );
   }
-}
+}

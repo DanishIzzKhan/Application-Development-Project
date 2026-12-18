@@ -53,14 +53,14 @@ class _ReportProblemScreenState extends State<ReportProblemScreen> {
     try {
       final row = await supabase
           .from('rentals')
-          .select('vehicle_id, vehicles(id, type)')
+          .select('vehicle_id, vehicles(id, type, display_name)')
           .eq('id', widget.bookingId)
           .single();
       final v = row['vehicles'];
       if (!mounted) return;
       setState(() {
         _vehicleId = row['vehicle_id'] as String;
-        if (v != null) _vehicleName = '${v['type']} ${v['id']}';
+        if (v != null) _vehicleName = (((v['display_name'] ?? '') as String).trim().isNotEmpty ? (v['display_name'] as String).trim() : '${v['type']} ${v['id']}');
       });
     } catch (_) {
       // The form still shows; sending will explain if the rental is missing.
@@ -207,7 +207,7 @@ class _ReportProblemScreenState extends State<ReportProblemScreen> {
                     ? ClipRRect(
                         borderRadius: BorderRadius.circular(14),
                         child: SizedBox.expand(
-                          child: Image.memory(_photoBytes!, fit: BoxFit.contain),
+                          child: Image.memory(_photoBytes!, fit: BoxFit.cover),
                         ),
                       )
                     : Row(
@@ -230,6 +230,4 @@ class _ReportProblemScreenState extends State<ReportProblemScreen> {
       ),
     );
   }
-}
-
-
+}

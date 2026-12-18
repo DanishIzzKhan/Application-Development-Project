@@ -382,12 +382,14 @@ class _O7LiveMapScreenState extends State<O7LiveMapScreen> {
                         (item) => Marker(
                           point: item.position,
                           width: 112,
-                          height: 36,
+                          height: 40,
                           child: GestureDetector(
                             onTap: () => _focusOnVehicle(item),
                             child: item.isOutsideGeofence
-                                ? _buildOutsideMapMarker(item.shortCode)
-                                : _buildInsideMapMarker(item.shortCode),
+                                ? _buildOutsideMapMarker(item.shortCode,
+                                    _markerIcon(item.vehicleTitle))
+                                : _buildInsideMapMarker(item.shortCode,
+                                    _markerIcon(item.vehicleTitle)),
                           ),
                         ),
                       ),
@@ -529,7 +531,13 @@ class _O7LiveMapScreenState extends State<O7LiveMapScreen> {
     return '${walkIns.join(', ')} (walk-ins) are not tracked and do not appear on the map.';
   }
 
-  Widget _buildInsideMapMarker(String code) {
+  /// Bicycle icon for bicycles, scooter icon for scooters.
+  IconData _markerIcon(String title) =>
+      title.toLowerCase().contains('scooter')
+          ? Icons.electric_scooter
+          : Icons.pedal_bike;
+
+  Widget _buildInsideMapMarker(String code, IconData icon) {
     return Center(
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
@@ -547,14 +555,7 @@ class _O7LiveMapScreenState extends State<O7LiveMapScreen> {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Container(
-              width: 8,
-              height: 8,
-              decoration: const BoxDecoration(
-                color: Colors.white,
-                shape: BoxShape.circle,
-              ),
-            ),
+            Icon(icon, size: 16, color: Colors.white),
             const SizedBox(width: 5),
             Text(
               code,
@@ -570,7 +571,7 @@ class _O7LiveMapScreenState extends State<O7LiveMapScreen> {
     );
   }
 
-  Widget _buildOutsideMapMarker(String code) {
+  Widget _buildOutsideMapMarker(String code, IconData icon) {
     return Center(
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
@@ -586,13 +587,20 @@ class _O7LiveMapScreenState extends State<O7LiveMapScreen> {
             ),
           ],
         ),
-        child: Text(
-          '$code · OUT',
-          style: const TextStyle(
-            fontSize: 10.5,
-            fontWeight: FontWeight.w800,
-            color: _dark,
-          ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 15, color: _dark),
+            const SizedBox(width: 4),
+            Text(
+              '$code · OUT',
+              style: const TextStyle(
+                fontSize: 10.5,
+                fontWeight: FontWeight.w800,
+                color: _dark,
+              ),
+            ),
+          ],
         ),
       ),
     );

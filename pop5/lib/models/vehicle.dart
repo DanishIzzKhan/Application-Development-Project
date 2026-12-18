@@ -6,6 +6,7 @@ class Vehicle {
   final double lateRatePer20Min; // vehicles.late_rate_per_block
   final String status; // 'Available' | 'Rented' | 'Maintenance' | 'Not in use'
   final String? photoUrl;
+  final String? displayName; // vehicles.display_name (owner-chosen name)
 
   const Vehicle({
     required this.id,
@@ -14,10 +15,12 @@ class Vehicle {
     double? lateRatePer20Min,
     required this.status,
     this.photoUrl,
+    this.displayName,
   }) : lateRatePer20Min = lateRatePer20Min ?? pricePer20Min;
 
-  String get name =>
-      id.toLowerCase().startsWith(type.toLowerCase()) ? id : '$type $id';
+  String get name => (displayName != null && displayName!.trim().isNotEmpty)
+      ? displayName!.trim()
+      : id.toLowerCase().startsWith(type.toLowerCase()) ? id : '$type $id';
   bool get isAvailable => status == 'Available';
   String get typeLabel => type;
   String get statusLabel => switch (status) {
@@ -39,6 +42,7 @@ class Vehicle {
       lateRatePer20Min: lateRaw != null ? (lateRaw as num).toDouble() : rate,
       status: m['status'] as String,
       photoUrl: m['photo_url'] as String?,
+      displayName: m['display_name'] as String?,
     );
   }
 }
@@ -73,4 +77,4 @@ class VehicleFilter {
 }
 
 /// "Bicycle" -> "Bicycles", "Bubble Stick" -> "Bubble Sticks".
-String vehicleTypePlural(String t) => t.endsWith('s') ? t : '${t}s';
+String vehicleTypePlural(String t) => t.endsWith('s') ? t : '${t}s';

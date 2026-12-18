@@ -156,6 +156,7 @@ class Api {
     required double ratePerBlock,
     required double lateRatePerBlock,
     required String status,
+    String? displayName,
     XFile? photoFile,
     String? existingPhotoUrl,
   }) =>
@@ -188,6 +189,9 @@ class Api {
           'late_rate_per_block': lateRatePerBlock,
           'status': status,
           'is_active': true,
+          'display_name': (displayName == null || displayName.trim().isEmpty)
+              ? null
+              : displayName.trim(),
           if (photoUrl != null) 'photo_url': photoUrl,
         });
       }, () {});
@@ -206,7 +210,7 @@ class Api {
             if (uid == null) return null;
             final rows = await supabase
                 .from('rentals')
-                .select('id, scheduled_end_time, vehicles(id, type)')
+                .select('id, scheduled_end_time, vehicles(id, type, display_name)')
                 .eq('customer_id', uid)
                 .inFilter('status', ['checked_in', 'active'])
                 .order('scheduled_end_time')
@@ -216,7 +220,7 @@ class Api {
             final v = r['vehicles'] as Map;
             return (
               id: r['id'] as String,
-              vehicle: '${v['type']} ${v['id']}',
+              vehicle: (((v['display_name'] ?? '') as String).trim().isNotEmpty ? (v['display_name'] as String).trim() : '${v['type']} ${v['id']}'),
               end: DateTime.parse(r['scheduled_end_time'] as String).toLocal(),
             );
           },

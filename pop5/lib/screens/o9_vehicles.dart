@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../models/vehicle.dart';
 import '../services/api.dart';
 import '../theme.dart';
+import '../widgets/vehicle_photo.dart';
 import 'o10_add_vehicle.dart';
 
 /// O9 Vehicles Management Screen (Connected to Supabase)
@@ -202,16 +203,11 @@ class _O9VehiclesScreenState extends State<O9VehiclesScreen> {
                               ),
                               child: Row(
                                 children: [
-                                  Container(
-                                    width: 46,
-                                    height: 46,
-                                    decoration: BoxDecoration(
-                                      color: AppColors.tealSoft,
-                                      borderRadius: BorderRadius.circular(14),
-                                    ),
-                                    child: Icon(_typeIcon(item.type),
-                                        color: AppColors.dark, size: 24),
-                                  ),
+                                  VehiclePhoto(
+                                      vehicle: item,
+                                      width: 60,
+                                      height: 60,
+                                      radius: 14),
                                   const SizedBox(width: 12),
                                   Expanded(
                                     child: Column(
