@@ -44,7 +44,7 @@ class _WalkInBookingScreenState extends State<WalkInBookingScreen> {
   bool _loadingVehicles = !AppConfig.uiPreviewMode;
   bool _busy = false; // saving the booking
 
-  int _minutes = 60; // wireframe default: 1 hr 0 min
+  int _minutes = 20; // starts at the shortest rental: 20 min (ADP-216)
   int _payment = 0; // Cash by default
   // Optional IC photos, front and back (security record).
   Uint8List? _icFront;
