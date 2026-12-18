@@ -30,6 +30,13 @@ class ModelWeights {
 /// from its data. To update, run the notebook again and copy the new
 /// numbers.
 class MaintenanceModel {
+  // ---- Priority badge from the AI chance (ADP-214) ----
+  // A breakdown is worse than a quick check, so these are set low:
+  // HIGH = more likely to break than not; MEDIUM = above normal risk
+  // (about 1 in 5 simulated scooters and 1 in 3 bicycles broke down).
+  static const highChance = 0.50; // 50% or more -> HIGH
+  static const mediumChance = 0.20; // 20% to 49% -> MEDIUM
+
   // ---- Bicycle model: road, MTB, BMX, kids bike ----
   static const bicycle = ModelWeights(
     intercept: -5.9216,
