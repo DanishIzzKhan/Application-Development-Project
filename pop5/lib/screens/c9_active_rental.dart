@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import '../models/active_rental.dart';
 import '../services/api.dart';
+import '../services/location_reporter.dart';
 import '../theme.dart';
 import '../widgets/app_nav.dart';
 import '../widgets/common.dart';
@@ -34,9 +35,12 @@ class ActiveRentalScreen extends StatefulWidget {
 }
 
 class _ActiveRentalScreenState extends State<ActiveRentalScreen> {
-  /// Becomes true when GPS tracking says the rider is close to the park edge.
-  /// GPS is not connected yet, so this stays false.
-  static const _nearBoundary = false;
+  /// From the GPS check: 'inside' | 'near' | 'outside' | 'denied' | 'stopped'.
+  String _geo = 'inside';
+  LocationReporter? _gps;
+  bool get _nearBoundary => _geo == 'near';
+  bool get _outsideBoundary => _geo == 'outside';
+  bool get _locationOff => _geo == 'denied';
 
   ActiveRental? _r;
   String? _error;
@@ -61,6 +65,7 @@ class _ActiveRentalScreenState extends State<ActiveRentalScreen> {
   void dispose() {
     _ticker?.cancel();
     _poll?.cancel();
+    _gps?.stop();
     super.dispose();
   }
 
@@ -89,6 +94,7 @@ class _ActiveRentalScreenState extends State<ActiveRentalScreen> {
         _r = ActiveRental.fromMap(row);
         _unread = unread;
       });
+      _startGps();
     } catch (e) {
       if (!silent && mounted) setState(() => _error = friendlyError(e));
     } finally {
@@ -96,8 +102,22 @@ class _ActiveRentalScreenState extends State<ActiveRentalScreen> {
     }
   }
 
+  /// Sends the phone's position to the shop while the rental is running.
+  void _startGps() {
+    if (_gps != null) return;
+    final r = _r;
+    if (r == null || r.actualEnd != null) return;
+    _gps = LocationReporter(
+      rentalId: widget.bookingId,
+      onStatus: (s) {
+        if (mounted && s != _geo) setState(() => _geo = s);
+      },
+    )..start();
+  }
+
   /// The owner ended the rental: stop checking and show the receipt.
   void _rentalEnded() {
+    _gps?.stop();
     _poll?.cancel();
     _ticker?.cancel();
     showToast(context, 'Your rental has ended.');
@@ -213,10 +233,23 @@ class _ActiveRentalScreenState extends State<ActiveRentalScreen> {
               '$minsLeft minute${minsLeft == 1 ? '' : 's'} left.',
               ' Head back to the shop or extend now.',
               AppColors.amber, AppColors.amberSoft)
+        else if (_outsideBoundary)
+          _banner(Icons.location_off_outlined, 'You are outside the allowed area.',
+              ' Please bring the vehicle back now.',
+              AppColors.red, AppColors.redSoft)
         else if (_nearBoundary)
           _banner(Icons.location_on_outlined, 'Near the park boundary.',
-              ' Please turn back.', AppColors.orange, AppColors.orangeSoft),
-        if (returned || overdue || tenMin || _nearBoundary)
+              ' Please turn back.', AppColors.orange, AppColors.orangeSoft)
+        else if (_locationOff)
+          _banner(Icons.location_disabled_outlined, 'Location is off.',
+              ' Turn it on so the shop can see where the vehicle is.',
+              AppColors.amber, AppColors.amberSoft),
+        if (returned ||
+            overdue ||
+            tenMin ||
+            _nearBoundary ||
+            _outsideBoundary ||
+            _locationOff)
           const SizedBox(height: 14),
 
         // ---- countdown ring ----
@@ -541,4 +574,5 @@ class _DashedOutline extends CustomPainter {
   @override
   bool shouldRepaint(covariant _DashedOutline old) => old.radius != radius;
 }
+
 

@@ -503,7 +503,10 @@ class _O7LiveMapScreenState extends State<O7LiveMapScreen> {
         const SizedBox(height: 12),
 
         Text(
-          _buildWalkInFootnote(data.untrackedWalkIns),
+          _buildWalkInFootnote(data.untrackedWalkIns) +
+              (data.noSignal.isEmpty
+                  ? ''
+                  : '\n\nNo recent GPS signal from ${data.noSignal.join(', ')}. The customer\'s phone has not sent a location in the last 2 minutes (app closed, location off or no permission).'),
           style: const TextStyle(fontSize: 12, color: _muted),
         ),
       ],
