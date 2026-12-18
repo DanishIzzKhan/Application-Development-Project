@@ -157,33 +157,39 @@ class _O7LiveMapScreenState extends State<O7LiveMapScreen> {
     return Scaffold(
       backgroundColor: AppColors.bg,
       appBar: AppBar(
-        backgroundColor: AppColors.bg,
-        elevation: 0,
-        scrolledUnderElevation: 0,
-        title: const Text(
-          'Live map',
-          style: TextStyle(
-            color: _dark,
-            fontSize: 22,
-            fontWeight: FontWeight.w700,
+        backgroundColor: Colors.transparent,
+        foregroundColor: Colors.white,
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(bottom: Radius.circular(24)),
+        ),
+        flexibleSpace: Container(
+          decoration: const BoxDecoration(
+            gradient: LinearGradient(
+              colors: [AppColors.ink, AppColors.teal],
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+            ),
           ),
         ),
+        elevation: 0,
+        scrolledUnderElevation: 0,
+        title: Text('Live map', style: inter(22, weight: FontWeight.w800, color: Colors.white)),
         actions: [
           Center(
             child: Padding(
               padding: const EdgeInsets.only(right: 4),
               child: Text(
                 '$trackedCount tracked',
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 13,
-                  color: _muted,
-                  fontWeight: FontWeight.w500,
+                  color: Colors.white.withValues(alpha: 0.85),
+                  fontWeight: FontWeight.w600,
                 ),
               ),
             ),
           ),
           IconButton(
-            icon: const Icon(Icons.refresh, color: _dark, size: 20),
+            icon: const Icon(Icons.refresh, color: Colors.white, size: 20),
             tooltip: 'Refresh GPS',
             onPressed: _loading ? null : () => _loadMap(),
           ),

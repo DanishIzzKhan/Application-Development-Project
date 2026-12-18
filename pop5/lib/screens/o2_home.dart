@@ -11,12 +11,16 @@ class O2HomeScreen extends StatefulWidget {
   final VoidCallback? onOpenReports;
   final VoidCallback? onOpenMaintenance;
 
+  /// Opens the More tab (payments, reports, settings, log out).
+  final VoidCallback? onOpenMore;
+
   const O2HomeScreen({
     super.key,
     this.onOpenAlerts,
     this.onOpenSettings,
     this.onOpenReports,
     this.onOpenMaintenance,
+    this.onOpenMore,
   });
 
   @override
@@ -80,74 +84,11 @@ class _O2HomeScreenState extends State<O2HomeScreen> {
 
     return Scaffold(
       backgroundColor: AppColors.bg,
-      appBar: AppBar(
-        backgroundColor: AppColors.bg,
-        elevation: 0,
-        scrolledUnderElevation: 0,
-        title: const Text(
-          'Today',
-          style: TextStyle(
-            color: _dark,
-            fontSize: 22,
-            fontWeight: FontWeight.w700,
-          ),
-        ),
-        actions: [
-          Stack(
-            alignment: Alignment.center,
-            children: [
-              IconButton(
-                icon: const Icon(Icons.notifications_none,
-                    color: _dark, size: 26),
-                onPressed: () {
-                  if (widget.onOpenAlerts != null) {
-                    widget.onOpenAlerts!();
-                  } else {
-                    _showStub(context, 'Alerts screen (O8)');
-                  }
-                },
-              ),
-              if (unreadCount > 0)
-                Positioned(
-                  right: 8,
-                  top: 8,
-                  child: Container(
-                    padding: const EdgeInsets.all(4),
-                    decoration: const BoxDecoration(
-                      color: _dark,
-                      shape: BoxShape.circle,
-                    ),
-                    child: Text(
-                      unreadCount > 9 ? '9+' : '$unreadCount',
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 10,
-                        fontWeight: FontWeight.w700,
-                        height: 1,
-                      ),
-                    ),
-                  ),
-                ),
-            ],
-          ),
-          IconButton(
-            icon: const Icon(Icons.settings_outlined, color: _dark, size: 24),
-            onPressed: () {
-              if (widget.onOpenSettings != null) {
-                widget.onOpenSettings!();
-              } else {
-                _showStub(context, 'Settings screen (O16)');
-              }
-            },
-          ),
-          const SizedBox(width: 6),
-        ],
-        bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(1),
-          child: Container(height: 1, color: Colors.transparent),
-        ),
-      ),
-      body: _loading && d == null
+      body: Column(
+        children: [
+          _header(unreadCount),
+          Expanded(
+            child: _loading && d == null
           ? const BikeLoading()
           : RefreshIndicator(
               color: AppColors.teal,
@@ -370,6 +311,120 @@ class _O2HomeScreenState extends State<O2HomeScreen> {
                 ),
               ),
             ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _header(int unreadCount) {
+    final now = DateTime.now();
+    const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    final greeting = now.hour < 12
+        ? 'Good morning'
+        : now.hour < 17
+            ? 'Good afternoon'
+            : 'Good evening';
+    Widget round(IconData icon, VoidCallback? onTap, {int badge = 0, String? tip}) {
+      return Pressable(
+        onTap: onTap,
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: [
+            Container(
+              width: 42,
+              height: 42,
+              decoration: BoxDecoration(
+                color: Colors.white.withValues(alpha: 0.16),
+                shape: BoxShape.circle,
+              ),
+              child: Icon(icon, color: Colors.white, size: 22),
+            ),
+            if (badge > 0)
+              Positioned(
+                right: -2,
+                top: -2,
+                child: Container(
+                  constraints: const BoxConstraints(minWidth: 18),
+                  height: 18,
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: AppColors.red,
+                    borderRadius: BorderRadius.circular(9),
+                    border: Border.all(color: Colors.white, width: 1.5),
+                  ),
+                  child: Text(badge > 9 ? '9+' : '$badge',
+                      style: inter(9, weight: FontWeight.w800, color: Colors.white)),
+                ),
+              ),
+          ],
+        ),
+      );
+    }
+
+    return Container(
+      padding: const EdgeInsets.fromLTRB(20, 0, 16, 22),
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          colors: [AppColors.ink, AppColors.teal],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        borderRadius: BorderRadius.vertical(bottom: Radius.circular(30)),
+      ),
+      child: SafeArea(
+        bottom: false,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const SizedBox(height: 14),
+            Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(greeting,
+                          style: inter(14,
+                              weight: FontWeight.w500,
+                              color: Colors.white.withValues(alpha: 0.8))),
+                      const SizedBox(height: 2),
+                      Text('Shop overview',
+                          style: inter(26, weight: FontWeight.w800, color: Colors.white)),
+                    ],
+                  ),
+                ),
+                round(Icons.notifications_none_rounded, widget.onOpenAlerts ?? () => _showStub(context, 'Alerts screen (O8)'), badge: unreadCount),
+                const SizedBox(width: 8),
+                if (widget.onOpenMore != null) ...[
+                  round(Icons.grid_view_rounded, widget.onOpenMore),
+                  const SizedBox(width: 8),
+                ],
+                round(Icons.settings_outlined, widget.onOpenSettings ?? () => _showStub(context, 'Settings screen (O16)')),
+              ],
+            ),
+            const SizedBox(height: 14),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+              decoration: BoxDecoration(
+                color: Colors.white.withValues(alpha: 0.16),
+                borderRadius: BorderRadius.circular(99),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(Icons.calendar_today_rounded, size: 14, color: Colors.white),
+                  const SizedBox(width: 8),
+                  Text('${days[now.weekday - 1]}, ${now.day} ${months[now.month - 1]} · Kulai Park',
+                      style: inter(12, weight: FontWeight.w600, color: Colors.white)),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 

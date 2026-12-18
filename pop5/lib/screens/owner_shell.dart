@@ -15,8 +15,9 @@ import 'o14_reports.dart';
 import 'o15_more.dart';
 import 'o16_settings.dart';
 
-/// Owner app frame: shows one tab at a time and the bottom bar from the
-/// Figma wireframe (Home · Rentals · Map · Vehicles · More).
+/// Owner app frame: shows one tab at a time with the bottom bar
+/// (Home · Rentals · [Scan QR] · Map · Vehicles). More is opened from the
+/// grid button on the Home screen.
 ///
 /// Tabs: O2 Home, O3 Rentals, O7 Live map, O9 Vehicles, O15 More.
 /// Log out (O15 More and O16 Settings) is handled here, so both behave the same.
@@ -32,6 +33,9 @@ class OwnerShell extends StatefulWidget {
 class _OwnerShellState extends State<OwnerShell>
     with SingleTickerProviderStateMixin {
   late int _tab = widget.initialTab;
+
+  // Lets the middle Scan button open the scanner that belongs to Rentals.
+  final _rentalsKey = GlobalKey<RentalsScreenState>();
 
   // Short fade each time the tab changes (the tabs themselves stay alive).
   late final AnimationController _fade = AnimationController(
@@ -50,6 +54,14 @@ class _OwnerShellState extends State<OwnerShell>
     if (i == _tab) return;
     setState(() => _tab = i);
     _fade.forward(from: 0);
+  }
+
+  /// Middle QR button: go to Rentals, then open the booking scanner (O3b).
+  void _scan() {
+    _selectTab(1);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _rentalsKey.currentState?.openScan();
+    });
   }
 
   // IndexedStack keeps every tab alive, so switching tabs and coming back
@@ -106,8 +118,9 @@ class _OwnerShellState extends State<OwnerShell>
         onOpenSettings: () => pushPage(O16SettingsScreen(onLogout: _logout)),
         onOpenReports: () => pushPage(const O14ReportsScreen()),
         onOpenMaintenance: () => pushPage(const O12AiMaintenanceScreen()),
+        onOpenMore: () => _selectTab(4), // More is no longer in the bar
       ),
-      const RentalsScreen(), // O3 Rentals
+      RentalsScreen(key: _rentalsKey), // O3 Rentals
       const O7LiveMapScreen(), // O7 Live map
       const O9VehiclesScreen(), // O9 Vehicles
       O15MoreScreen(
@@ -133,36 +146,12 @@ class _OwnerShellState extends State<OwnerShell>
         child: IndexedStack(index: _tab, children: pages),
       ),
       bottomNavigationBar: SafeArea(
-        child: _OwnerBottomNav(
-          current: _tab,
-          onTap: _selectTab,
+        child: OwnerNavBar(
+          currentIndex: _tab,
+          onSelect: _selectTab,
+          onScan: _scan,
         ),
       ),
-    );
-  }
-}
-
-/// Floating owner bar: Home · Rentals · Map · Vehicles · More.
-class _OwnerBottomNav extends StatelessWidget {
-  final int current;
-  final ValueChanged<int> onTap;
-
-  const _OwnerBottomNav({required this.current, required this.onTap});
-
-  static const _items = <NavSpec>[
-    NavSpec(Icons.home_outlined, Icons.home_rounded, 'Home'),
-    NavSpec(Icons.assignment_outlined, Icons.assignment, 'Rentals'),
-    NavSpec(Icons.location_on_outlined, Icons.location_on, 'Map'),
-    NavSpec(Icons.pedal_bike_outlined, Icons.pedal_bike, 'Vehicles'),
-    NavSpec(Icons.more_horiz, Icons.more_horiz, 'More'),
-  ];
-
-  @override
-  Widget build(BuildContext context) {
-    return FloatingNavBar(
-      items: _items,
-      currentIndex: current,
-      onSelect: onTap,
     );
   }
 }

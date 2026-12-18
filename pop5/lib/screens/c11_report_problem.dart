@@ -207,7 +207,7 @@ class _ReportProblemScreenState extends State<ReportProblemScreen> {
                     ? ClipRRect(
                         borderRadius: BorderRadius.circular(14),
                         child: SizedBox.expand(
-                          child: Image.memory(_photoBytes!, fit: BoxFit.cover),
+                          child: Image.memory(_photoBytes!, fit: BoxFit.contain),
                         ),
                       )
                     : Row(
@@ -231,3 +231,5 @@ class _ReportProblemScreenState extends State<ReportProblemScreen> {
     );
   }
 }
+
+

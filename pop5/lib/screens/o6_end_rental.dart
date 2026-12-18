@@ -389,7 +389,7 @@ class _EndRentalScreenState extends State<EndRentalScreen> {
                           ClipRRect(
                             borderRadius: BorderRadius.circular(10),
                             child: Image.memory(_issuePhoto!,
-                                width: 88, height: 60, fit: BoxFit.cover),
+                                width: 88, height: 60, fit: BoxFit.contain),
                           ),
                           const SizedBox(width: 12),
                           Text('Photo added ✓ (tap to retake)',
