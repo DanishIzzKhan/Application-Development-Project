@@ -390,19 +390,17 @@ class OwnerApi {
           ? (unreadAlerts.first['title']?.toString() ?? 'New alert')
           : 'All clear';
 
+      // "X vehicles should be inspected soon": run the AI now so the count
+      // is up to date, and count only HIGH / MEDIUM vehicles that are not
+      // already under repair or inspected (ADP-214).
       int aiCount = 0;
       try {
-        final predRows =
-            await supabase.from('maintenance_predictions').select().limit(50);
-        for (final row in predRows) {
-          final status = (row['status'] ?? '').toString().toLowerCase();
-          if (status != 'resolved' &&
-              status != 'completed' &&
-              status != 'dismissed' &&
-              status != 'inspected') {
-            aiCount++;
-          }
-        }
+        final aiItems =
+            await fetchAiMaintenancePriorities(syncPredictions: false);
+        aiCount = aiItems
+            .where((i) =>
+                i.priority != 'LOW' && !i.isUnderRepair && !i.isInspected)
+            .length;
       } catch (e) {
         debugPrint('Dashboard AI predictions fallback: $e');
       }
@@ -1155,19 +1153,30 @@ class OwnerApi {
           score = (score * 0.45).clamp(0.0, 0.45);
         }
 
-        // Badge follows the AI chance. Under repair and reported issues
-        // are safety rules on top (ADP-199).
+        // Badge follows the AI chance (HIGH 50%+, MEDIUM 20%+). Under
+        // repair and reported issues are safety rules on top (ADP-214).
+        final aiPriority = score >= MaintenanceModel.highChance
+            ? 'HIGH'
+            : (score >= MaintenanceModel.mediumChance ? 'MEDIUM' : 'LOW');
         final String priority;
-        if (score >= 0.65 || isUnderRepair || (issues >= 2 && !isInspected)) {
+        if (aiPriority == 'HIGH' ||
+            isUnderRepair ||
+            (issues >= 2 && !isInspected)) {
           priority = 'HIGH';
-        } else if (score >= 0.35 || (issues == 1 && !isInspected)) {
+        } else if (aiPriority == 'MEDIUM' || (issues == 1 && !isInspected)) {
           priority = 'MEDIUM';
         } else {
           priority = 'LOW';
         }
+        // True when the badge comes from the issues rule, not the AI %.
+        final badgeFromIssues =
+            !isUnderRepair && priority != aiPriority && issues > 0;
 
         final List<String> parts = [
-          '${(score * 100).round()}% chance of breakdown in 7 days',
+          // Already being repaired: a breakdown chance makes no sense.
+          isUnderRepair
+              ? 'Under repair now'
+              : '${(score * 100).round()}% chance of breakdown in 7 days',
         ];
         if (rentals > 0) {
           final hrsText = hours >= 1
@@ -1178,9 +1187,13 @@ class OwnerApi {
         }
         if (issues > 0) {
           final note = latestIssueNote[vId];
+          // e.g. "HIGH: 2 issues reported (brakes loose)" when the issues
+          // rule, not the AI %, decided the badge.
+          final why = badgeFromIssues ? '$priority: ' : '';
+          final what = '$issues ${issues == 1 ? 'issue' : 'issues'} reported';
           parts.add(note != null && note.isNotEmpty
-              ? '$issues ${issues == 1 ? 'issue' : 'issues'} ($note)'
-              : '$issues ${issues == 1 ? 'issue' : 'issues'} reported');
+              ? '$why$what ($note)'
+              : '$why$what');
         }
         if (parts.length == 1) {
           if (lastService != null) {
