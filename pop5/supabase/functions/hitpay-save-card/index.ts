@@ -27,9 +27,9 @@ Deno.serve(async (req) => {
     body.set('name', 'ISYGEAR saved card');
     body.set('customer_email', email);
     if (profile?.full_name) body.set('customer_name', profile.full_name);
-    // HitPay needs an amount to start the session (minimum 1). Whether the sandbox actually
+    // HitPay needs an amount to start the session (HitPay minimum is MYR 2.00). Whether the sandbox actually
     // charges it must be checked on the first test (see README).
-    body.set('amount', Deno.env.get('HITPAY_SAVE_CARD_AMOUNT') ?? '1.00');
+    body.set('amount', Deno.env.get('HITPAY_SAVE_CARD_AMOUNT') ?? '2.00');
     body.set('currency', Deno.env.get('HITPAY_CURRENCY') ?? 'SGD');
     body.set('save_payment_method', 'true');
     body.append('payment_methods[]', 'card');
