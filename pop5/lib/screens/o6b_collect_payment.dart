@@ -46,15 +46,23 @@ class _CollectPaymentScreenState extends State<CollectPaymentScreen> {
   static const _qr = _PayOption('TnG', 'Touch ’n Go / bank QR',
       'Customer scans the shop’s QR at the counter');
 
+  /// Only for real app bookings (the customer has an account to charge).
+  static const _later = _PayOption(
+      'Pay later',
+      'Charge saved card / add to account',
+      'Charges their saved card now. If that fails they pay in the app and can’t book again until it is paid');
+
   OwnerRental get _r => widget.rental;
 
   /// Walk-ins have no app, so they can't pay in the app. Real bookings:
   /// the "pay in the app" request isn't built yet, so counter only.
-  late final List<_PayOption> _options = _r.isWalkIn || _r.fromDatabase
+  late final List<_PayOption> _options = _r.isWalkIn
       ? const [_cash, _qr]
-      : const [_inApp, _cash, _qr];
+      : _r.fromDatabase
+          ? const [_later, _cash, _qr]
+          : const [_inApp, _cash, _qr];
 
-  /// App customer: "pay in the app" first. Walk-in: Cash first.
+  /// App booking: saved card first. Walk-in: Cash first.
   late _PayOption _selected = _options.first;
 
   bool _requestSent = false; // "Pay extra" request sent to the customer's phone
@@ -195,7 +203,9 @@ class _CollectPaymentScreenState extends State<CollectPaymentScreen> {
           const Spacer(),
           const SizedBox(height: 16),
           PrimaryButton(
-            label: 'Payment received · end rental',
+            label: _selected == _later
+                ? 'Charge card · end rental'
+                : 'Payment received · end rental',
             onPressed: _paymentReceived,
           ),
           const SizedBox(height: 4),

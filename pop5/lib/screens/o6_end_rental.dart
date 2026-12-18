@@ -6,6 +6,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../models/rental.dart';
+import '../services/hitpay_api.dart';
 import '../services/owner_api.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
@@ -245,6 +246,26 @@ class _EndRentalScreenState extends State<EndRentalScreen> {
     if (_r.fromDatabase && !await _saveEnd(method)) return;
     if (!mounted) return;
 
+    // "Pay later" on a real booking: try the customer's saved card now. If there
+    // is no card or it is declined, the charge stays pending and the customer
+    // pays it in the app.
+    String? cardResult; // 'charged' | 'no_card' | 'failed'
+    if (_r.fromDatabase && method == 'Pay later') {
+      setState(() => _busy = true);
+      final res = await HitpayApi.chargeLate(_r.id);
+      if (mounted) setState(() => _busy = false);
+      cardResult = res.status;
+      if (mounted && res.status != 'charged') {
+        showTopNotice(context,
+            title: res.status == 'no_card'
+                ? 'No saved card'
+                : "Card couldn't be charged",
+            lines: ['The customer can pay it in the app.'],
+            type: NoticeType.error);
+      }
+    }
+    if (!mounted) return;
+
     // O6c replaces O6. `result: true` tells O3 the rental ended, so O3
     // removes it from Active.
     Navigator.of(context).pushReplacement(
@@ -254,7 +275,7 @@ class _EndRentalScreenState extends State<EndRentalScreen> {
           returnTime: _returnTime,
           lateMinutes: _lateMin,
           totalPaid: _total,
-          paymentLine: _paymentLine(collected, method),
+          paymentLine: _paymentLine(collected, method, cardResult),
           refunded: _money(_refundBlocks),
           condition: _condition,
           charges: _chargeRows(),
@@ -307,7 +328,13 @@ class _EndRentalScreenState extends State<EndRentalScreen> {
   }
 
   /// "Payment" row on O6c, e.g. "Late charge auto-charged ✓".
-  String _paymentLine(double? collected, String? method) {
+  String _paymentLine(double? collected, String? method, [String? cardResult]) {
+    if (collected != null && method == 'Pay later' && cardResult == 'charged') {
+      return 'Late charge · paid by saved card ✓';
+    }
+    if (collected != null && method == 'Pay later') {
+      return 'Late charge unpaid · customer pays in the app';
+    }
     if (collected != null) {
       return 'Late charge paid · ${_methodLabel(method)} ✓';
     }
@@ -322,6 +349,7 @@ class _EndRentalScreenState extends State<EndRentalScreen> {
         'TnG' => 'Touch ’n Go / bank QR',
         'Bank QR' => 'Bank QR',
         'Card' => 'paid in the app',
+        'Pay later' => 'pay later',
         _ => 'paid',
       };
 

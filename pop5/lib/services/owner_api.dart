@@ -307,7 +307,7 @@ class OwnerApi {
 
   /// Columns O3 / O5 need: the booking, its vehicle and the app customer.
   static const _rentalSelect =
-      '*, vehicles(id, type), users(username, full_name, ic_front_path, ic_back_path)';
+      '*, vehicles(id, type, display_name), users(username, full_name, ic_front_path, ic_back_path)';
 
   // ---------- O2 Home Dashboard (ADP-130) ----------
 
@@ -684,7 +684,7 @@ class OwnerApi {
       final paymentRows = await supabase
           .from('payments')
           .select(
-              'id, rental_id, payment_method, payment_type, is_auto, amount, status, failure_reason, receipt_no, created_at, paid_at, rentals(id, status, is_walk_in, walk_in_name, vehicles(id, type), users(username, full_name))')
+              'id, rental_id, payment_method, payment_type, is_auto, amount, status, failure_reason, receipt_no, created_at, paid_at, rentals(id, status, is_walk_in, walk_in_name, vehicles(id, type, display_name), users(username, full_name))')
           .order('created_at', ascending: false)
           .limit(100);
 
@@ -757,8 +757,11 @@ class OwnerApi {
             pendingRentalIds.add(rId);
             pendingAmountByRental[rId] = amount;
           }
-          final typeLabel =
-              type == 'extension' ? 'Extension payment' : 'Pay at counter';
+          final typeLabel = type == 'extension'
+              ? 'Extension payment'
+              : (type == 'late_block' || type == 'late' || type == 'late_charge')
+                  ? 'Late charge · customer pays in the app (or confirm cash)'
+                  : 'Pay at counter';
           waitingConfirmation.add(PendingPaymentItem(
             paymentId: id,
             rentalId: rId,
@@ -773,7 +776,7 @@ class OwnerApi {
 
       final rentalRows = await supabase
           .from('rentals')
-          .select('*, vehicles(id, type), users(username, full_name)')
+          .select('*, vehicles(id, type, display_name), users(username, full_name)')
           .order('scheduled_start_time', ascending: false)
           .limit(30);
 
@@ -1612,7 +1615,7 @@ class OwnerApi {
       final rentalRows = await supabase
           .from('rentals')
           .select(
-              'id, status, scheduled_start_time, vehicle_id, vehicles(id, type)')
+              'id, status, scheduled_start_time, vehicle_id, vehicles(id, type, display_name)')
           .gte('scheduled_start_time', startUtc)
           .lte('scheduled_start_time', endUtc);
 
@@ -2174,7 +2177,7 @@ class OwnerApi {
   }
 
   static const _historySelect = 'id, scheduled_start_time, scheduled_end_time, '
-      'actual_end_time, grace_minutes_at_booking, vehicles(id, type)';
+      'actual_end_time, grace_minutes_at_booking, vehicles(id, type, display_name)';
 
   static Future<List<PastRental>> _history(List<dynamic> rows) async {
     if (rows.isEmpty) return [];
@@ -2223,6 +2226,8 @@ class OwnerApi {
   static String _vehicleTitle(Map v) {
     final id = '${v['id']}';
     final type = '${v['type']}';
+    final custom = '${v['display_name'] ?? ''}'.trim();
+    if (custom.isNotEmpty) return custom;
     return id.toLowerCase().startsWith(type.toLowerCase()) ? id : '$type $id';
   }
 

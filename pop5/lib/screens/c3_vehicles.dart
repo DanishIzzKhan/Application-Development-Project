@@ -19,6 +19,7 @@ import 'c9c_rental_overdue.dart';
 import 'c12_my_rentals.dart';
 import 'c13_notifications.dart';
 import 'c14_settings.dart';
+import 'c9d_pay_late_charge.dart';
  
 class VehiclesScreen extends StatefulWidget {
   const VehiclesScreen({super.key});
@@ -33,6 +34,7 @@ class _VehiclesScreenState extends State<VehiclesScreen> {
   List<String> _types = const ['Bicycle', 'Scooter']; // from the fleet
   ({String id, String vehicle, DateTime end})? _active;
   int _unread = 0;
+  List<PendingLateCharge> _lateDue = const []; // unpaid late charges
   bool _loading = true;
   String? _error;
   Timer? _ticker;
@@ -64,6 +66,7 @@ class _VehiclesScreenState extends State<VehiclesScreen> {
         Api.fetchActiveRental(),
         Api.fetchUnreadCount(),
         CustomerApi.fetchVehicleTypes(),
+        CustomerApi.fetchPendingLateCharges(),
       ]);
       if (!mounted) return;
       setState(() {
@@ -71,6 +74,7 @@ class _VehiclesScreenState extends State<VehiclesScreen> {
         _active = results[1] as ({String id, String vehicle, DateTime end})?;
         _unread = results[2] as int;
         _types = results[3] as List<String>;
+        _lateDue = results[4] as List<PendingLateCharge>;
       });
     } on PostgrestException catch (e) {
       if (mounted) setState(() => _error = friendlyError(e));
@@ -161,7 +165,7 @@ class _VehiclesScreenState extends State<VehiclesScreen> {
     return Icons.pedal_bike;
   }
 
-  // ---- header: greeting, bell, pickup point ----
+  // ---- header: greeting, bell, availability ----
   Widget _header(int availableCount) {
     return Container(
       padding: const EdgeInsets.fromLTRB(20, 0, 20, 62),
@@ -232,47 +236,26 @@ class _VehiclesScreenState extends State<VehiclesScreen> {
                 ),
               ],
             ),
-            const SizedBox(height: 18),
+            const SizedBox(height: 14),
             Container(
-              padding: const EdgeInsets.all(12),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
               decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(18),
+                color: Colors.white.withValues(alpha: 0.18),
+                borderRadius: BorderRadius.circular(99),
               ),
               child: Row(
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  const IconTile(
-                      icon: Icons.location_on_outlined,
-                      color: AppColors.teal,
-                      background: AppColors.tealSoft,
-                      size: 38),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text('Pickup point',
-                            style: inter(11,
-                                weight: FontWeight.w500,
-                                color: AppColors.hint)),
-                        Text('Kulai Park Rental Shop',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: inter(14, weight: FontWeight.w700)),
-                      ],
-                    ),
-                  ),
                   Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                    decoration: BoxDecoration(
-                      color: AppColors.greenSoft,
-                      borderRadius: BorderRadius.circular(99),
-                    ),
-                    child: Text('$availableCount available',
-                        style: inter(11,
-                            weight: FontWeight.w700, color: AppColors.green)),
+                    width: 8,
+                    height: 8,
+                    decoration: const BoxDecoration(
+                        color: Color(0xFF7BE0A5), shape: BoxShape.circle),
                   ),
+                  const SizedBox(width: 8),
+                  Text('$availableCount available now',
+                      style: inter(12,
+                          weight: FontWeight.w700, color: Colors.white)),
                 ],
               ),
             ),
@@ -428,6 +411,10 @@ class _VehiclesScreenState extends State<VehiclesScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
+                        for (final c in _lateDue) ...[
+                          FadeSlideIn(child: _lateBanner(c)),
+                          const SizedBox(height: 14),
+                        ],
                         _promo(),
                         const SizedBox(height: 20),
                         if (_active != null) ...[
@@ -532,6 +519,56 @@ class _VehiclesScreenState extends State<VehiclesScreen> {
   }
 
   /// "Rental in progress" banner (tap = open the rental).
+  /// Unpaid late charge added by the owner ("Pay later").
+  Widget _lateBanner(PendingLateCharge c) {
+    return Pressable(
+      onTap: () async {
+        final paid = await Navigator.of(context).push<bool>(MaterialPageRoute(
+            builder: (_) => PayLateChargeScreen(
+                paymentId: c.paymentId, vehicle: c.vehicle, amount: c.amount)));
+        if (paid == true) _load();
+      },
+      child: Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: AppColors.amberSoft,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: AppColors.amber.withValues(alpha: 0.5)),
+        ),
+        child: Row(
+          children: [
+            const Icon(Icons.warning_amber_rounded,
+                color: AppColors.amber, size: 26),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Late charge to pay',
+                      style: inter(14, weight: FontWeight.w800)),
+                  const SizedBox(height: 2),
+                  Text('${c.vehicle} · pay to book again',
+                      overflow: TextOverflow.ellipsis,
+                      style: inter(12, color: AppColors.text2)),
+                ],
+              ),
+            ),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              decoration: BoxDecoration(
+                color: AppColors.amber,
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: Text('Pay RM ${c.amount.toStringAsFixed(2)}',
+                  style: inter(12.5,
+                      weight: FontWeight.w800, color: Colors.white)),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _activeBanner() {
     return Pressable(
       onTap: _openActive,

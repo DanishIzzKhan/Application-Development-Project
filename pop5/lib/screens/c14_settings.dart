@@ -13,6 +13,8 @@ import 'c3_vehicles.dart';
 import 'c12_my_rentals.dart';
 import 'c13_notifications.dart';
 import 'c14f_update_ic.dart';
+import 'c14g_payment_card.dart';
+import '../services/customer_api.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
@@ -28,6 +30,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   String _email = '';
   String _phone = '';
   bool _icVerified = true;
+  String? _cardLabel; // saved payment card, null = none
 
   bool _rentalReminders = true;
   bool _paymentUpdates = true;
@@ -54,6 +57,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       final results = await Future.wait<dynamic>([
         client.from('users').select().eq('id', user.id).maybeSingle(),
         Api.fetchUnreadCount(),
+        CustomerApi.fetchSavedCard(),
       ]);
       final profile = results[0] as Map<String, dynamic>?;
       if (!mounted) return;
@@ -73,6 +77,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         _paymentUpdates = (profile?['notify_payments'] ?? true) == true;
         _promotions = (profile?['notify_promotions'] ?? false) == true;
         _unread = results[1] as int;
+        _cardLabel = (results[2] as SavedCard?)?.label;
         _avatarUrl = profile?['avatar_url'] as String?;
       });
     } catch (_) {
@@ -343,7 +348,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 '• Vehicles must be ridden inside Kulai Park boundaries only.\n'
                 '• Rentals are billed in 20-minute blocks.\n'
                 '• A 5-minute grace period applies after your rental ends.\n'
-                '• Late returns beyond the grace period incur automatic charges every 20 minutes to your saved payment method.\n'
+                '• Late returns beyond the grace period are charged per 20-minute block. The charge is taken from your saved card when the owner ends your rental. If it cannot be charged, pay it in the app. You cannot book again until it is paid.\n'
                 '• Your IC is stored securely and used only in case of loss, theft, or damage.',
                 style: inter(13, color: AppColors.text2),
               ),
@@ -517,6 +522,20 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                     builder: (_) => const UpdateIcScreen()),
                               );
                               if (changed == true && mounted) _load();
+                            },
+                          ),
+                          _navTile(
+                            icon: Icons.credit_card_outlined,
+                            title: 'Payment card',
+                            subtitle: _cardLabel ??
+                                'Add a card for late charges',
+                            onTap: () async {
+                              await Navigator.of(context).push(
+                                MaterialPageRoute(
+                                    builder: (_) =>
+                                        const PaymentCardScreen()),
+                              );
+                              if (mounted) _load();
                             },
                           ),
                           _navTile(

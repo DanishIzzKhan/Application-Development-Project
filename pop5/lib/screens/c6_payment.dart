@@ -10,6 +10,8 @@ import '../widgets/friendly_error.dart';
 import 'c7_waiting_for_payment.dart';
 import 'c8_receipt.dart';
 import 'c12b_booking_pass.dart';
+import 'c14g_payment_card.dart';
+import '../services/customer_api.dart';
 
 enum PayMethod { online, counter }
 
@@ -57,6 +59,20 @@ class _PaymentScreenState extends State<PaymentScreen> {
   /// once paid, C8 for the receipt. Pops with true so C5 and C3 refresh.
   Future<void> _confirm() async {
     final route = ModalRoute.of(context);
+
+    // A card must be saved first, so a late charge can be taken automatically.
+    // Not required (kRequireSavedCard = false): "Not now" continues the booking,
+    // and a late charge is then added to the account as a pending payment.
+    if (await CustomerApi.fetchSavedCard() == null) {
+      if (!mounted) return;
+      final saved = await Navigator.of(context).push<bool>(
+        MaterialPageRoute(
+            builder: (_) => const PaymentCardScreen(fromBooking: true)),
+      );
+      if (!mounted) return;
+      if (saved == null || (saved != true && kRequireSavedCard)) return; // back = cancel
+    }
+
     setState(() => _loading = true);
     try {
       final id = await Api.createBooking(
@@ -282,4 +298,4 @@ class _PayOption extends StatelessWidget {
       ),
     );
   }
-}
+}

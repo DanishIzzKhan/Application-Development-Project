@@ -96,7 +96,7 @@ class _MyRentalsScreenState extends State<MyRentalsScreen> {
   /// vehicles has no name column: show e.g. "Bicycle BK-01".
   String _vehicleName(Map<String, dynamic> b) {
     final v = b['vehicles'];
-    return v == null ? 'Vehicle' : '${v['type']} ${v['id']}';
+    return v == null ? 'Vehicle' : (((v['display_name'] ?? '') as String).trim().isNotEmpty ? (v['display_name'] as String).trim() : '${v['type']} ${v['id']}');
   }
 
   String _remainingLabel(String? endIso) {
@@ -473,4 +473,4 @@ class _MyRentalsScreenState extends State<MyRentalsScreen> {
       ),
     );
   }
-}
+}
