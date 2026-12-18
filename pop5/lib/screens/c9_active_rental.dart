@@ -36,11 +36,12 @@ class ActiveRentalScreen extends StatefulWidget {
 
 class _ActiveRentalScreenState extends State<ActiveRentalScreen> {
   /// From the GPS check: 'inside' | 'near' | 'outside' | 'denied' | 'stopped'.
-  String _geo = 'inside';
+  String _geo = 'pending';
   LocationReporter? _gps;
   bool get _nearBoundary => _geo == 'near';
   bool get _outsideBoundary => _geo == 'outside';
   bool get _locationOff => _geo == 'denied';
+  bool get _insideBoundary => _geo == 'inside';
 
   ActiveRental? _r;
   String? _error;
@@ -243,16 +244,30 @@ class _ActiveRentalScreenState extends State<ActiveRentalScreen> {
         else if (_locationOff)
           _banner(Icons.location_disabled_outlined, 'Location is off.',
               ' Turn it on so the shop can see where the vehicle is.',
-              AppColors.amber, AppColors.amberSoft),
+              AppColors.amber, AppColors.amberSoft)
+        else if (_insideBoundary)
+          _banner(Icons.location_on_outlined, 'You are inside the park area.',
+              ' Location is shared with the shop.',
+              AppColors.green, AppColors.greenSoft),
         if (returned ||
             overdue ||
             tenMin ||
             _nearBoundary ||
             _outsideBoundary ||
-            _locationOff)
+            _locationOff ||
+            _insideBoundary)
           const SizedBox(height: 14),
 
-        // ---- countdown ring ----
+        // ---- countdown ring (in a white card) ----
+        Container(
+          padding: const EdgeInsets.all(20),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(28),
+            boxShadow: AppColors.softShadow,
+          ),
+          child: Column(
+            children: [
         Center(
           child: SizedBox(
             width: 190,
@@ -290,11 +305,14 @@ class _ActiveRentalScreenState extends State<ActiveRentalScreen> {
             ),
           ),
         ),
-        const SizedBox(height: 10),
+        const SizedBox(height: 12),
         if (!overdue)
           Text('Return by ${clockLabel(r.end)}',
               textAlign: TextAlign.center,
               style: inter(13, weight: FontWeight.w600)),
+            ],
+          ),
+        ),
 
         // ---- extra charge card (overdue only) ----
         if (overdue) ...[
@@ -328,7 +346,7 @@ class _ActiveRentalScreenState extends State<ActiveRentalScreen> {
                           : 'Pay ${rmOrX(r.lateCharge(at))} at the counter.')
                       : blocks == 0
                       ? 'You are inside the ${r.graceMinutes} min free period. Charges start after ${clockLabel(r.nextChargeAt(_now))}.'
-                      : 'Charged automatically to Visa •••• 4417. Return by ${clockLabel(r.nextChargeAt(_now))} to avoid the next ${rmOrX(r.lateRate)} charge.',
+                      : 'Charged automatically to your saved card. Return by ${clockLabel(r.nextChargeAt(_now))} to avoid the next ${rmOrX(r.lateRate)} charge.',
                   style: inter(12, color: AppColors.text2),
                 ),
                 if (!returned) ...[
@@ -352,7 +370,7 @@ class _ActiveRentalScreenState extends State<ActiveRentalScreen> {
           children: [
             const Icon(Icons.location_on_outlined, size: 16),
             const SizedBox(width: 6),
-            Text('Location sharing on',
+            Text(_locationOff ? 'Location sharing off' : 'Location sharing on',
                 style: inter(13, color: AppColors.dark)),
           ],
         ),
@@ -413,13 +431,14 @@ class _ActiveRentalScreenState extends State<ActiveRentalScreen> {
   }
 
   ButtonStyle get _outlinedStyle => OutlinedButton.styleFrom(
-        side: const BorderSide(color: AppColors.dark, width: 1.5),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+        side: const BorderSide(color: AppColors.teal, width: 1.5),
+        foregroundColor: AppColors.teal,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       );
 
   ButtonStyle get _filledStyle => FilledButton.styleFrom(
-        backgroundColor: AppColors.dark,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+        backgroundColor: AppColors.teal,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       );
 
   Widget _banner(IconData icon, String bold, String rest, Color tint, Color soft) {
@@ -472,7 +491,7 @@ class _ActiveRentalScreenState extends State<ActiveRentalScreen> {
               Positioned(
                 left: 14,
                 top: 8,
-                child: Text('MAP · you are inside Kulai Park',
+                child: Text('Allowed area',
                     style: inter(12, color: AppColors.text2)),
               ),
               Positioned.fill(
@@ -574,5 +593,6 @@ class _DashedOutline extends CustomPainter {
   @override
   bool shouldRepaint(covariant _DashedOutline old) => old.radius != radius;
 }
+
 
 

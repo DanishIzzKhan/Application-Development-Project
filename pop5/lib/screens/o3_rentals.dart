@@ -5,6 +5,7 @@ import '../config.dart';
 import '../models/rental.dart';
 import '../services/owner_api.dart';
 import '../theme.dart';
+import '../widgets/motion.dart';
 import '../widgets/rental_widgets.dart';
 import 'o3b_scan_booking.dart';
 import 'o3d_rental_history.dart';
@@ -20,10 +21,10 @@ class RentalsScreen extends StatefulWidget {
   const RentalsScreen({super.key});
 
   @override
-  State<RentalsScreen> createState() => _RentalsScreenState();
+  State<RentalsScreen> createState() => RentalsScreenState();
 }
 
-class _RentalsScreenState extends State<RentalsScreen> {
+class RentalsScreenState extends State<RentalsScreen> {
   /// Bookings loaded from Supabase.
   List<OwnerRental> _dbRentals = [];
 
@@ -148,6 +149,9 @@ class _RentalsScreenState extends State<RentalsScreen> {
     }
   }
 
+  /// Called by the Scan button in the owner bottom bar.
+  void openScan() => _openScan();
+
   /// Opens O3b. When a booking is scanned (or its code typed), O3b returns
   /// it and Start rental (O5) opens for it.
   Future<void> _openScan() async {
@@ -201,31 +205,11 @@ class _RentalsScreenState extends State<RentalsScreen> {
     final status = _status();
 
     return Scaffold(
-      appBar: AppBar(
-        toolbarHeight: 60,
-        automaticallyImplyLeading: false,
-        titleSpacing: 16,
-        title: Text('Rentals', style: inter(20, weight: FontWeight.w700)),
-        actions: [
-          Padding(
-            padding: const EdgeInsets.only(right: 16),
-            child: SmallButton(
-              label: '+ Walk-in',
-              primary: false,
-              onPressed: _openWalkIn, // O4
-            ),
-          ),
-        ],
-        bottom: const PreferredSize(
-          preferredSize: Size.fromHeight(1.5),
-          child: SizedBox(
-            height: 1.5,
-            width: double.infinity,
-            child: ColoredBox(color: AppColors.divider),
-          ),
-        ),
-      ),
-      body: RefreshIndicator(
+      body: Column(
+        children: [
+          _header(waiting.length + ready.length + active.length),
+          Expanded(
+            child: RefreshIndicator(
         color: AppColors.dark,
         onRefresh: AppConfig.uiPreviewMode ? () async {} : _load,
         child: ListView(
@@ -234,31 +218,17 @@ class _RentalsScreenState extends State<RentalsScreen> {
           children: [
             SizedBox(
               height: 48,
-              child: FilledButton.icon(
-                onPressed: _openScan, // O3b
-                icon: const Icon(Icons.qr_code_scanner, color: Colors.white),
-                label: Text('Scan booking QR',
-                    style: inter(15,
-                        weight: FontWeight.w600, color: Colors.white)),
-                style: FilledButton.styleFrom(
-                  backgroundColor: AppColors.dark,
-                  shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14)),
-                ),
-              ),
-            ),
-            const SizedBox(height: 10),
-            SizedBox(
-              height: 48,
               child: OutlinedButton.icon(
                 onPressed: _openHistory, // rental history (ADP-171)
                 icon: const Icon(Icons.history, color: AppColors.dark),
                 label: Text('History & receipts',
                     style: inter(15, weight: FontWeight.w600)),
                 style: OutlinedButton.styleFrom(
-                  side: const BorderSide(color: AppColors.dark, width: 1.5),
+                  backgroundColor: AppColors.surface,
+                  foregroundColor: AppColors.dark,
+                  side: const BorderSide(color: AppColors.border, width: 1.5),
                   shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14)),
+                      borderRadius: BorderRadius.circular(16)),
                 ),
               ),
             ),
@@ -267,7 +237,7 @@ class _RentalsScreenState extends State<RentalsScreen> {
               status
             else ...[
               // ---- Waiting for payment -> O5 ----
-              const SectionTitle('Waiting for payment'),
+              _SectionHead('Waiting for payment', waiting.length),
               for (final r in waiting)
                 _RentalRow(
                   title: r.title,
@@ -277,10 +247,10 @@ class _RentalsScreenState extends State<RentalsScreen> {
                   onTap: () => _openStart(r),
                 ),
               if (waiting.isEmpty) const _EmptyRow(),
-              const SizedBox(height: 20),
+              const SizedBox(height: 22),
 
               // ---- Ready for handover -> O5 ----
-              const SectionTitle('Ready for handover'),
+              _SectionHead('Ready for handover', ready.length),
               for (final r in ready)
                 _RentalRow(
                   title: r.title,
@@ -291,10 +261,10 @@ class _RentalsScreenState extends State<RentalsScreen> {
                   onTap: () => _openStart(r),
                 ),
               if (ready.isEmpty) const _EmptyRow(),
-              const SizedBox(height: 20),
+              const SizedBox(height: 22),
 
               // ---- Active -> O6 ----
-              const SectionTitle('Active'),
+              _SectionHead('Active', active.length),
               for (final r in active)
                 _RentalRow(
                   title: r.title,
@@ -321,6 +291,59 @@ class _RentalsScreenState extends State<RentalsScreen> {
               if (active.isEmpty) const _EmptyRow(),
             ],
           ],
+        ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _header(int openCount) {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(20, 0, 16, 18),
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          colors: [AppColors.ink, AppColors.teal],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        borderRadius: BorderRadius.vertical(bottom: Radius.circular(30)),
+      ),
+      child: SafeArea(
+        bottom: false,
+        child: Padding(
+          padding: const EdgeInsets.only(top: 14),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Rentals',
+                        style: inter(26, weight: FontWeight.w800, color: Colors.white)),
+                    const SizedBox(height: 2),
+                    Text('$openCount open right now',
+                        style: inter(13,
+                            weight: FontWeight.w500,
+                            color: Colors.white.withValues(alpha: 0.8))),
+                  ],
+                ),
+              ),
+              Pressable(
+                onTap: _openWalkIn, // O4
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(99),
+                  ),
+                  child: Text('+ Walk-in',
+                      style: inter(13, weight: FontWeight.w700, color: AppColors.dark)),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -382,13 +405,17 @@ class _RentalRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return InkWell(
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Pressable(
       onTap: onTap,
       child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 12),
-        decoration: const BoxDecoration(
-          border:
-              Border(bottom: BorderSide(color: AppColors.divider, width: 1.5)),
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: AppColors.surface,
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: AppColors.border),
+          boxShadow: AppColors.softShadow,
         ),
         child: Row(
           children: [
@@ -407,6 +434,37 @@ class _RentalRow extends StatelessWidget {
           ],
         ),
       ),
+      ),
+    );
+  }
+}
+
+class _SectionHead extends StatelessWidget {
+  final String title;
+  final int count;
+  const _SectionHead(this.title, this.count);
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Row(
+        children: [
+          Text(title, style: inter(16, weight: FontWeight.w800)),
+          const SizedBox(width: 8),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 2),
+            decoration: BoxDecoration(
+              color: count > 0 ? AppColors.tealSoft : AppColors.divider,
+              borderRadius: BorderRadius.circular(99),
+            ),
+            child: Text('$count',
+                style: inter(12,
+                    weight: FontWeight.w700,
+                    color: count > 0 ? AppColors.dark : AppColors.hint)),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -416,9 +474,16 @@ class _EmptyRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 12),
-      child: Text('None right now', style: inter(13, color: AppColors.hint)),
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(vertical: 16),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Center(
+        child: Text('None right now', style: inter(13, color: AppColors.hint)),
+      ),
     );
   }
 }

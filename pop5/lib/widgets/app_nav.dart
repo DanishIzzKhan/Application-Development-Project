@@ -101,6 +101,160 @@ class CustomerNavBar extends StatelessWidget {
   }
 }
 
+/// Owner bar (Grab style): Home · Rentals · [raised Scan QR] · Map · Vehicles.
+///
+/// [currentIndex] uses the owner shell's tab numbers:
+///   0 Home, 1 Rentals, 2 Map, 3 Vehicles (4 = More: no tab is highlighted).
+/// The round QR button in the middle calls [onScan].
+class OwnerNavBar extends StatelessWidget {
+  final int currentIndex;
+  final ValueChanged<int> onSelect;
+  final VoidCallback onScan;
+
+  const OwnerNavBar({
+    super.key,
+    required this.currentIndex,
+    required this.onSelect,
+    required this.onScan,
+  });
+
+  static const _left = <(int, NavSpec)>[
+    (0, NavSpec(Icons.home_outlined, Icons.home_rounded, 'Home')),
+    (1, NavSpec(Icons.assignment_outlined, Icons.assignment, 'Rentals')),
+  ];
+  static const _right = <(int, NavSpec)>[
+    (2, NavSpec(Icons.location_on_outlined, Icons.location_on, 'Map')),
+    (3, NavSpec(Icons.pedal_bike_outlined, Icons.pedal_bike, 'Vehicles')),
+  ];
+
+  Widget _tab((int, NavSpec) t) {
+    final selected = currentIndex == t.$1;
+    return Expanded(
+      child: _NavItem(
+        icon: selected ? t.$2.activeIcon : t.$2.icon,
+        label: t.$2.label,
+        selected: selected,
+        badge: 0,
+        onTap: () {
+          if (selected) return;
+          HapticFeedback.selectionClick();
+          onSelect(t.$1);
+        },
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    // The bar is 68 high; the QR button rises 20px above it. The whole
+    // widget is 100 high so the raised part can still be tapped.
+    return SizedBox(
+      height: 100,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          Positioned(
+            left: 16,
+            right: 16,
+            bottom: 12,
+            height: 68,
+            child: Container(
+              padding: const EdgeInsets.all(6),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(26),
+                boxShadow: [
+                  BoxShadow(
+                    color: const Color(0xFF0B2A33).withValues(alpha: 0.12),
+                    blurRadius: 24,
+                    offset: const Offset(0, 8),
+                  ),
+                ],
+              ),
+              child: Row(
+                children: [
+                  for (final t in _left) _tab(t),
+                  // Space under the round button, with its label.
+                  SizedBox(
+                    width: 78,
+                    child: Align(
+                      alignment: Alignment.bottomCenter,
+                      child: Padding(
+                        padding: const EdgeInsets.only(bottom: 4),
+                        child: Text('Scan',
+                            style: inter(10.5,
+                                weight: FontWeight.w800,
+                                color: AppColors.teal)),
+                      ),
+                    ),
+                  ),
+                  for (final t in _right) _tab(t),
+                ],
+              ),
+            ),
+          ),
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            child: Center(child: _ScanButton(onTap: onScan)),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Round gradient QR button with a ring that matches the page background,
+/// so it looks cut into the bar.
+class _ScanButton extends StatefulWidget {
+  final VoidCallback onTap;
+  const _ScanButton({required this.onTap});
+
+  @override
+  State<_ScanButton> createState() => _ScanButtonState();
+}
+
+class _ScanButtonState extends State<_ScanButton> {
+  bool _down = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTapDown: (_) => setState(() => _down = true),
+      onTapCancel: () => setState(() => _down = false),
+      onTapUp: (_) => setState(() => _down = false),
+      onTap: () {
+        HapticFeedback.mediumImpact();
+        widget.onTap();
+      },
+      child: AnimatedScale(
+        scale: _down ? 0.92 : 1,
+        duration: const Duration(milliseconds: 120),
+        curve: Curves.easeOut,
+        child: Container(
+          width: 66,
+          height: 66,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            gradient: AppColors.buttonGradient,
+            border: Border.all(color: AppColors.bg, width: 5),
+            boxShadow: [
+              BoxShadow(
+                color: AppColors.teal.withValues(alpha: 0.38),
+                blurRadius: 18,
+                offset: const Offset(0, 8),
+              ),
+            ],
+          ),
+          child: const Icon(Icons.qr_code_scanner_rounded,
+              color: Colors.white, size: 28),
+        ),
+      ),
+    );
+  }
+}
+
 class _NavItem extends StatelessWidget {
   final IconData icon;
   final String label;
@@ -174,3 +328,5 @@ class _NavItem extends StatelessWidget {
     );
   }
 }
+
+

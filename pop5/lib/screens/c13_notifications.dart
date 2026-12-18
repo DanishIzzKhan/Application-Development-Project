@@ -189,363 +189,163 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     );
   }
 
-  /// Accent colours per notification kind: (icon colour, soft background).
-  (Color, Color) _tintFor(Map<String, dynamic> item) {
-    final type = (item['type'] ?? '').toString().toLowerCase();
-    final title = (item['title'] ?? '').toString().toLowerCase();
-
-    if (type.contains('overdue') ||
-        type.contains('late') ||
-        type.contains('boundary') ||
-        type.contains('out_of_park') ||
-        type.contains('lost_signal') ||
-        type.contains('geofence')) {
-      return (AppColors.red, AppColors.redSoft);
-    }
-    if (type.contains('payment') ||
-        title.contains('payment') ||
-        type.contains('receipt') ||
-        title.contains('receipt')) {
-      return (AppColors.green, AppColors.greenSoft);
-    }
-    if (type.contains('reminder') ||
-        type.contains('timer') ||
-        title.contains('minutes')) {
-      return (AppColors.amber, AppColors.amberSoft);
-    }
-    if (type.contains('booking') || type.contains('rental')) {
-      return (AppColors.blue, AppColors.blueSoft);
-    }
-    return (AppColors.teal, AppColors.tealSoft);
-  }
-
-  String _dayLabel(String? iso) {
-    final dt = DateTime.tryParse(iso ?? '')?.toLocal();
-    if (dt == null) return 'Earlier';
-    final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
-    final day = DateTime(dt.year, dt.month, dt.day);
-    final diff = today.difference(day).inDays;
-    if (diff <= 0) return 'Today';
-    if (diff == 1) return 'Yesterday';
-    return 'Earlier';
-  }
-
-  Widget _header(int unreadCount) {
-    return Container(
-      padding: const EdgeInsets.fromLTRB(20, 8, 16, 12),
-      color: AppColors.bg,
-      child: SafeArea(
-        bottom: false,
-        child: Row(
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('Notifications',
-                      style: inter(24, weight: FontWeight.w800)),
-                  const SizedBox(height: 2),
-                  Text(
-                    unreadCount > 0
-                        ? '$unreadCount unread'
-                        : 'You\'re all caught up',
-                    style: inter(13,
-                        weight: FontWeight.w500, color: AppColors.text2),
-                  ),
-                ],
-              ),
-            ),
-            if (unreadCount > 0)
-              Pressable(
-                onTap: _markAllRead,
-                child: Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
-                  decoration: BoxDecoration(
-                    color: AppColors.tealSoft,
-                    borderRadius: BorderRadius.circular(20),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Icon(Icons.done_all_rounded,
-                          size: 16, color: AppColors.teal),
-                      const SizedBox(width: 6),
-                      Text('Mark all read',
-                          style: inter(12.5,
-                              weight: FontWeight.w700,
-                              color: AppColors.teal)),
-                    ],
-                  ),
-                ),
-              ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _sectionLabel(String text) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(4, 16, 4, 8),
-      child: Text(
-        text.toUpperCase(),
-        style: inter(11.5, weight: FontWeight.w700, color: AppColors.hint)
-            .copyWith(letterSpacing: 0.8),
-      ),
-    );
-  }
-
-  Widget _card(Map<String, dynamic> item) {
-    final unread = item['read_at'] == null;
-    final (fg, bg) = _tintFor(item);
-    final title = (item['title'] ?? '').toString();
-    final body = (item['body'] ?? item['message'] ?? '').toString();
-
-    return Pressable(
-      onTap: () => _onTapItem(item),
-      child: Container(
-        decoration: BoxDecoration(
-          color: unread ? Colors.white : Colors.white.withValues(alpha: 0.72),
-          borderRadius: BorderRadius.circular(18),
-          boxShadow: unread ? AppColors.softShadow : null,
-          border: Border.all(
-            color: unread ? AppColors.tealSoft : AppColors.divider,
-            width: 1,
-          ),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: IntrinsicHeight(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Container(
-                width: 4,
-                color: unread ? AppColors.teal : Colors.transparent,
-              ),
-              Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(12, 14, 14, 14),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      IconTile(
-                        icon: _iconFor(item),
-                        color: unread ? fg : fg.withValues(alpha: 0.6),
-                        background: bg,
-                        size: 44,
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Expanded(
-                                  child: Text(
-                                    title,
-                                    maxLines: 2,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: inter(
-                                      14.5,
-                                      weight: unread
-                                          ? FontWeight.w800
-                                          : FontWeight.w600,
-                                      color: unread
-                                          ? AppColors.ink
-                                          : AppColors.text2,
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(width: 8),
-                                Padding(
-                                  padding: const EdgeInsets.only(top: 2),
-                                  child: Text(
-                                    _timeAgo(item['created_at']?.toString()),
-                                    style: inter(11.5,
-                                        weight: FontWeight.w500,
-                                        color: AppColors.hint),
-                                  ),
-                                ),
-                              ],
-                            ),
-                            if (body.isNotEmpty) ...[
-                              const SizedBox(height: 4),
-                              Text(
-                                body,
-                                maxLines: 3,
-                                overflow: TextOverflow.ellipsis,
-                                style: inter(13,
-                                        weight: FontWeight.w500,
-                                        color: AppColors.text2)
-                                    .copyWith(height: 1.4),
-                              ),
-                            ],
-                          ],
-                        ),
-                      ),
-                      if (unread) ...[
-                        const SizedBox(width: 8),
-                        Padding(
-                          padding: const EdgeInsets.only(top: 6),
-                          child: Container(
-                            width: 9,
-                            height: 9,
-                            decoration: const BoxDecoration(
-                              color: AppColors.teal,
-                              shape: BoxShape.circle,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _centerMessage({
-    required IconData icon,
-    required Color color,
-    required Color background,
-    required String title,
-    required String text,
-    Widget? action,
-  }) {
-    return ListView(
-      physics: const AlwaysScrollableScrollPhysics(),
-      padding: const EdgeInsets.fromLTRB(32, 80, 32, 32),
-      children: [
-        Center(
-          child: FadeSlideIn(
-            child: Column(
-              children: [
-                Container(
-                  width: 88,
-                  height: 88,
-                  decoration: BoxDecoration(
-                    color: background,
-                    shape: BoxShape.circle,
-                  ),
-                  child: Icon(icon, size: 40, color: color),
-                ),
-                const SizedBox(height: 20),
-                Text(title,
-                    textAlign: TextAlign.center,
-                    style: inter(18, weight: FontWeight.w800)),
-                const SizedBox(height: 8),
-                Text(text,
-                    textAlign: TextAlign.center,
-                    style: inter(13.5,
-                            weight: FontWeight.w500, color: AppColors.text2)
-                        .copyWith(height: 1.45)),
-                if (action != null) ...[
-                  const SizedBox(height: 22),
-                  action,
-                ],
-              ],
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _content() {
-    if (_loading && _items.isEmpty) return const BikeLoading();
-
-    if (_error != null) {
-      return _centerMessage(
-        icon: Icons.cloud_off_rounded,
-        color: AppColors.red,
-        background: AppColors.redSoft,
-        title: 'Couldn\'t load notifications',
-        text: _error!,
-        action: Pressable(
-          onTap: _load,
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 26, vertical: 12),
-            decoration: BoxDecoration(
-              gradient: AppColors.buttonGradient,
-              borderRadius: BorderRadius.circular(24),
-            ),
-            child: Text('Try again',
-                style: inter(14, weight: FontWeight.w700, color: Colors.white)),
-          ),
-        ),
-      );
-    }
-
-    if (_items.isEmpty) {
-      return _centerMessage(
-        icon: Icons.notifications_none_rounded,
-        color: AppColors.teal,
-        background: AppColors.tealSoft,
-        title: 'You\'re all caught up',
-        text:
-            'Booking updates, payment receipts and ride reminders will show up here.',
-      );
-    }
-
-    // Build a flat list of section labels + cards (items are newest first).
-    final rows = <Widget>[];
-    String? lastLabel;
-    var n = 0;
-    for (final item in _items) {
-      final label = _dayLabel(item['created_at']?.toString());
-      if (label != lastLabel) {
-        rows.add(_sectionLabel(label));
-        lastLabel = label;
-      }
-      rows.add(FadeSlideIn(
-        index: n++,
-        child: Padding(
-          padding: const EdgeInsets.only(bottom: 10),
-          child: _card(item),
-        ),
-      ));
-    }
-
-    return ListView(
-      physics: const AlwaysScrollableScrollPhysics(),
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-      children: rows,
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
-    final unreadCount = _items.where((n) => n['read_at'] == null).length;
+    final unreadCount =
+        _items.where((n) => n['read_at'] == null).length;
 
     return Scaffold(
-      backgroundColor: AppColors.bg,
-      body: Column(
-        children: [
-          _header(unreadCount),
-          Expanded(
-            child: RefreshIndicator(
-              color: AppColors.teal,
-              onRefresh: _load,
-              child: _content(),
+      appBar: PreferredSize(
+        preferredSize: const Size.fromHeight(60),
+        child: Container(
+          decoration: const BoxDecoration(
+            color: Colors.white,
+            border: Border(
+              bottom: BorderSide(color: AppColors.divider, width: 1.5),
             ),
           ),
-          SafeArea(
-            top: false,
-            child: CustomerNavBar(
+          child: SafeArea(
+            bottom: false,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text('Notifications',
+                      style: inter(20, weight: FontWeight.w700)),
+                  GestureDetector(
+                    onTap: unreadCount > 0 ? _markAllRead : null,
+                    child: Text(
+                      'Mark all read',
+                      style: inter(
+                        13,
+                        weight: FontWeight.w600,
+                        color: unreadCount > 0 ? AppColors.ink : AppColors.hint,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+      body: SafeArea(
+        child: Column(
+          children: [
+            Expanded(
+              child: RefreshIndicator(
+                onRefresh: _load,
+                child: _loading
+                    ? const BikeLoading()
+                    : _error != null
+                        ? ListView(
+                            children: [
+                              const SizedBox(height: 48),
+                              Text('Could not load notifications.\n$_error',
+                                  textAlign: TextAlign.center,
+                                  style: inter(14, color: AppColors.text2)),
+                              TextButton(
+                                onPressed: _load,
+                                child: const Text('Try again'),
+                              ),
+                            ],
+                          )
+                        : _items.isEmpty
+                            ? ListView(
+                                children: [
+                                  const SizedBox(height: 64),
+                                  Text('No notifications yet.',
+                                      textAlign: TextAlign.center,
+                                      style: inter(14, color: AppColors.text2)),
+                                ],
+                              )
+                            : ListView.separated(
+                                physics: const AlwaysScrollableScrollPhysics(),
+                                itemCount: _items.length,
+                                separatorBuilder: (_, __) => const Divider(
+                                  height: 1,
+                                  thickness: 1.5,
+                                  color: AppColors.divider,
+                                ),
+                                itemBuilder: (_, i) {
+                                  final item = _items[i];
+                                  final unread = item['read_at'] == null;
+                                  return InkWell(
+                                    onTap: () => _onTapItem(item),
+                                    child: Container(
+                                      color: unread
+                                          ? AppColors.surface
+                                          : Colors.white,
+                                      padding: const EdgeInsets.symmetric(
+                                          horizontal: 16, vertical: 14),
+                                      child: Row(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Container(
+                                            width: 40,
+                                            height: 40,
+                                            decoration: BoxDecoration(
+                                              color: Colors.white,
+                                              shape: BoxShape.circle,
+                                              border: Border.all(
+                                                color: AppColors.border,
+                                                width: 1.5,
+                                              ),
+                                            ),
+                                            child: Icon(
+                                              _iconFor(item),
+                                              size: 20,
+                                              color: AppColors.ink,
+                                            ),
+                                          ),
+                                          const SizedBox(width: 12),
+                                          Expanded(
+                                            child: Column(
+                                              crossAxisAlignment:
+                                                  CrossAxisAlignment.start,
+                                              children: [
+                                                Text(
+                                                  (item['title'] ?? '')
+                                                      .toString(),
+                                                  style: inter(14,
+                                                      weight: FontWeight.w700),
+                                                ),
+                                                const SizedBox(height: 3),
+                                                Text(
+                                                  (item['body'] ??
+                                                          item['message'] ??
+                                                          '')
+                                                      .toString(),
+                                                  style: inter(13,
+                                                      color: AppColors.text2),
+                                                ),
+                                                const SizedBox(height: 4),
+                                                Text(
+                                                  _timeAgo(item['created_at']
+                                                      ?.toString()),
+                                                  style: inter(12,
+                                                      color: AppColors.hint),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  );
+                                },
+                              ),
+              ),
+            ),
+            CustomerNavBar(
               currentIndex: 2,
               unread: unreadCount,
               onSelect: _switchTab,
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

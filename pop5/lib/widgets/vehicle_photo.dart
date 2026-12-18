@@ -14,12 +14,16 @@ class VehiclePhoto extends StatelessWidget {
   final double? height;
   final double radius;
 
+  /// contain = the whole vehicle is visible (nothing cut off or zoomed in).
+  final BoxFit fit;
+
   const VehiclePhoto({
     super.key,
     required this.vehicle,
     this.width,
     this.height,
     this.radius = 10,
+    this.fit = BoxFit.contain,
   });
 
   String get _asset {
@@ -43,7 +47,7 @@ class VehiclePhoto extends StatelessWidget {
 
   Widget _defaultImage() => Image.asset(
         _asset,
-        fit: BoxFit.cover,
+        fit: fit,
         width: width,
         height: height,
         errorBuilder: (_, __, ___) => _iconBox(),
@@ -55,7 +59,7 @@ class VehiclePhoto extends StatelessWidget {
     final Widget image = (url != null && url.isNotEmpty)
         ? Image.network(
             url,
-            fit: BoxFit.cover,
+            fit: fit,
             width: width,
             height: height,
             errorBuilder: (_, __, ___) => _defaultImage(),
@@ -76,7 +80,15 @@ class VehiclePhoto extends StatelessWidget {
 
     return ClipRRect(
       borderRadius: BorderRadius.circular(radius),
-      child: SizedBox(width: width, height: height, child: image),
+      child: SizedBox(
+        width: width,
+        height: height,
+        child: ColoredBox(
+          color: AppColors.surface,
+          child: Center(child: image),
+        ),
+      ),
     );
   }
 }
+

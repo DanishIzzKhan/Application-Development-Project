@@ -190,12 +190,22 @@ class _ScanBookingScreenState extends State<ScanBookingScreen> {
         automaticallyImplyLeading: false,
         titleSpacing: 0,
         leadingWidth: 52,
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back, color: Colors.white),
-          onPressed: () => Navigator.of(context).maybePop(),
+        leading: Padding(
+          padding: const EdgeInsets.only(left: 12, top: 10, bottom: 10),
+          child: GestureDetector(
+            onTap: () => Navigator.of(context).maybePop(),
+            child: Container(
+              decoration: BoxDecoration(
+                color: Colors.white.withValues(alpha: 0.14),
+                shape: BoxShape.circle,
+              ),
+              child: const Icon(Icons.arrow_back_ios_new_rounded,
+                  size: 16, color: Colors.white),
+            ),
+          ),
         ),
         title: Text('Scan booking',
-            style: inter(20, weight: FontWeight.w700, color: Colors.white)),
+            style: inter(21, weight: FontWeight.w800, color: Colors.white)),
         actions: [
           // Torch for dark shops / evenings.
           ValueListenableBuilder<MobileScannerState>(
@@ -245,7 +255,7 @@ class _ScanBookingScreenState extends State<ScanBookingScreen> {
       width: 300,
       height: 300,
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(28),
+        borderRadius: BorderRadius.circular(32),
         child: Stack(
           fit: StackFit.expand,
           children: [
@@ -312,13 +322,13 @@ class _ScanBookingScreenState extends State<ScanBookingScreen> {
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(24),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text("Can't scan? Enter the booking code",
-              style: inter(15, weight: FontWeight.w700)),
+              style: inter(15, weight: FontWeight.w800)),
           const SizedBox(height: 10),
           TextField(
             controller: _code,
@@ -341,7 +351,7 @@ class _ScanBookingScreenState extends State<ScanBookingScreen> {
               contentPadding:
                   const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
               enabledBorder: _border(AppColors.border),
-              focusedBorder: _border(AppColors.ink),
+              focusedBorder: _border(AppColors.teal),
             ),
           ),
           const SizedBox(height: 12),
@@ -379,7 +389,7 @@ class _ScanBookingScreenState extends State<ScanBookingScreen> {
   }
 
   static OutlineInputBorder _border(Color c) => OutlineInputBorder(
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(16),
         borderSide: BorderSide(color: c, width: 1.5),
       );
 }
@@ -444,7 +454,7 @@ class _CornersPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     const len = 32.0;
     final p = Paint()
-      ..color = Colors.white
+      ..color = const Color(0xFF5FD4DC)
       ..strokeWidth = 4
       ..style = PaintingStyle.stroke
       ..strokeCap = StrokeCap.round;
