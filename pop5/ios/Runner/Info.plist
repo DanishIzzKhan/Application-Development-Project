@@ -24,6 +24,17 @@
 	<string>????</string>
 	<key>CFBundleVersion</key>
 	<string>$(FLUTTER_BUILD_NUMBER)</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Used to show the shop where your rental vehicle is during your rental.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Used to scan booking QR codes and to take photos of IC and vehicle issues.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Used to choose a profile photo or an IC photo from your gallery.</string>
+	<key>LSApplicationQueriesSchemes</key>
+	<array>
+		<string>https</string>
+		<string>http</string>
+	</array>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>UIApplicationSceneManifest</key>
