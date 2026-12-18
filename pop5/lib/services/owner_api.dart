@@ -8,6 +8,7 @@ import '../models/receipt.dart';
 import '../models/rental.dart';
 import '../models/vehicle.dart';
 import 'api.dart';
+import 'maintenance_model.dart';
 import 'receipt_pdf.dart';
 
 /// Aggregated KPI and chart data for O2 Owner Home Dashboard (ADP-130).
@@ -1040,6 +1041,9 @@ class OwnerApi {
       final Map<String, String> rentalToVehicle = {};
       final Map<String, int> rentalCounts = {};
       final Map<String, int> totalMinutes = {};
+      // First rental since the last service: used for "days since service"
+      // when a vehicle has never been serviced (ADP-199).
+      final Map<String, DateTime> firstRentalAt = {};
 
       for (final r in rentalRows) {
         final rId = (r['id'] ?? '').toString();
@@ -1051,9 +1055,16 @@ class OwnerApi {
 
         final lastService = lastServiceAt[vId];
         final rawStart = r['scheduled_start_time']?.toString();
-        if (lastService != null && rawStart != null) {
-          final startDt = DateTime.parse(rawStart).toLocal();
+        final startDt =
+            rawStart == null ? null : DateTime.parse(rawStart).toLocal();
+        if (lastService != null && startDt != null) {
           if (!startDt.isAfter(lastService)) continue;
+        }
+        if (startDt != null) {
+          final first = firstRentalAt[vId];
+          if (first == null || startDt.isBefore(first)) {
+            firstRentalAt[vId] = startDt;
+          }
         }
 
         rentalCounts[vId] = (rentalCounts[vId] ?? 0) + 1;
@@ -1110,6 +1121,10 @@ class OwnerApi {
       for (final v in vehicleRows) {
         final vId = (v['id'] ?? '').toString();
         if (vId.isEmpty) continue;
+        // Bubble sticks are not ridden, so the model does not cover them.
+        final type = (v['type'] ?? '').toString().toLowerCase();
+        if (type.contains('bubble')) continue;
+        final isBicycle = type.contains('bicycle');
         final title = _vehicleTitle(v);
         final rawStatus = (v['status'] ?? '').toString();
         final isUnderRepair =
@@ -1126,15 +1141,25 @@ class OwnerApi {
         final isInspected =
             predStatus == 'inspected' || predStatus == 'resolved';
 
-        double score = 0.14 +
-            (rentals * 0.045) +
-            (hours * 0.03) +
-            (issues * 0.32) +
-            (isUnderRepair ? 0.25 : 0.0);
+        // Days since last service (or since its first rental if it has
+        // never been serviced).
+        final since = lastService ?? firstRentalAt[vId];
+        final days =
+            since == null ? 0 : DateTime.now().difference(since).inDays;
+
+        // AI: chance of a breakdown in the next 7 days, from the model
+        // trained on simulated data (learned weights, ADP-199).
+        double score = MaintenanceModel.breakdownChance(
+          rentals: rentals,
+          rideHours: hours,
+          issues: issues,
+          daysSinceService: days < 0 ? 0 : days,
+          isBicycle: isBicycle,
+        );
+        // Owner already inspected it: lower the risk.
         if (isInspected && !isUnderRepair) {
-          score = (score * 0.45).clamp(0.12, 0.45);
+          score = (score * 0.45).clamp(0.0, 0.45);
         }
-        score = score.clamp(0.12, 0.96);
 
         final String priority;
         if (score >= 0.65 || isUnderRepair || (issues >= 2 && !isInspected)) {
@@ -1147,7 +1172,9 @@ class OwnerApi {
           priority = 'LOW';
         }
 
-        final List<String> parts = [];
+        final List<String> parts = [
+          '${(score * 100).round()}% chance of breakdown in 7 days',
+        ];
         if (rentals > 0) {
           final hrsText = hours >= 1
               ? ' (${hours.toStringAsFixed(hours % 1 == 0 ? 0 : 1)} ride hrs)'
@@ -1161,7 +1188,7 @@ class OwnerApi {
               ? '$issues ${issues == 1 ? 'issue' : 'issues'} ($note)'
               : '$issues ${issues == 1 ? 'issue' : 'issues'} reported');
         }
-        if (parts.isEmpty) {
+        if (parts.length == 1) {
           if (lastService != null) {
             parts.add('Recently serviced · low usage');
           } else if (isInspected) {
@@ -1182,7 +1209,13 @@ class OwnerApi {
         ));
       }
 
-      items.sort((a, b) => b.riskScore.compareTo(a.riskScore));
+      // Under repair first, then highest breakdown chance first.
+      items.sort((a, b) {
+        if (a.isUnderRepair != b.isUnderRepair) {
+          return a.isUnderRepair ? -1 : 1;
+        }
+        return b.riskScore.compareTo(a.riskScore);
+      });
 
       if (syncPredictions && items.isNotEmpty) {
         await _syncMaintenancePredictions(items, existingPreds);
