@@ -1155,12 +1155,12 @@ class OwnerApi {
           score = (score * 0.45).clamp(0.0, 0.45);
         }
 
+        // Badge follows the AI chance. Under repair and reported issues
+        // are safety rules on top (ADP-199).
         final String priority;
         if (score >= 0.65 || isUnderRepair || (issues >= 2 && !isInspected)) {
           priority = 'HIGH';
-        } else if (score >= 0.35 ||
-            (issues == 1 && !isInspected) ||
-            rentals >= 4) {
+        } else if (score >= 0.35 || (issues == 1 && !isInspected)) {
           priority = 'MEDIUM';
         } else {
           priority = 'LOW';
