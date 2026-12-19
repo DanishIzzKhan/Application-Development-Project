@@ -124,6 +124,108 @@ class Api {
         }
       }, () {});
 
+  // ---------- OTP verification (SMS / Email via Edge Functions) ----------
+
+  static Future _invokeOtpFunction(
+    String name,
+    Map<String, dynamic> body,
+  ) async {
+    try {
+      final res = await supabase.functions
+          .invoke(name, body: body)
+          .timeout(const Duration(seconds: 15));
+      final data = res.data;
+      if (data is Map) return Map<String, dynamic>.from(data);
+      throw const AuthException('Unexpected response from server.');
+    } on FunctionException catch (e) {
+      final details = e.details;
+      if (details is Map &&
+          details['error'] is String &&
+          (details['error'] as String).isNotEmpty) {
+        throw AuthException(details['error'] as String);
+      }
+      if (details is String && details.trim().isNotEmpty) {
+        throw AuthException(details.trim());
+      }
+      throw const AuthException('Request failed. Please try again.');
+    } on AuthException {
+      rethrow;
+    } catch (_) {
+      throw const AuthException(
+        'Could not reach the server. Please check your connection and try again.',
+      );
+    }
+  }
+
+  static String _normalizeOtpTarget(String channel, String raw) {
+    final trimmed = raw.trim();
+    return channel == 'sms' ? normalizePhone(trimmed) : trimmed.toLowerCase();
+  }
+
+  /// Sends a 6-digit OTP via [channel] ('sms' or 'email') for [purpose]
+  /// ('signup' or 'password_reset').
+  static Future<({String target, int cooldownSeconds, int expiresInSeconds})>
+      sendOtp({
+    required String channel,
+    required String purpose,
+    required String target,
+  }) async {
+    final normalized = _normalizeOtpTarget(channel, target);
+    final data = await _invokeOtpFunction('send-otp', {
+      'channel': channel,
+      'purpose': purpose,
+      'target': normalized,
+    });
+    return (
+      target: (data['target'] as String?) ?? normalized,
+      cooldownSeconds: (data['cooldown_seconds'] as num?)?.toInt() ?? 60,
+      expiresInSeconds: (data['expires_in_seconds'] as num?)?.toInt() ?? 600,
+    );
+  }
+
+  /// Verifies a 6-digit OTP and returns a one-time verification token.
+  static Future<
+          ({String target, String verificationToken, int expiresInSeconds})>
+      verifyOtp({
+    required String channel,
+    required String purpose,
+    required String target,
+    required String code,
+  }) async {
+    final normalized = _normalizeOtpTarget(channel, target);
+    final data = await _invokeOtpFunction('verify-otp', {
+      'channel': channel,
+      'purpose': purpose,
+      'target': normalized,
+      'code': code.trim(),
+    });
+    final token = data['verification_token'] as String?;
+    if (token == null || token.isEmpty) {
+      throw const AuthException('Server did not return a verification token.');
+    }
+    return (
+      target: (data['target'] as String?) ?? normalized,
+      verificationToken: token,
+      expiresInSeconds: (data['expires_in_seconds'] as num?)?.toInt() ?? 600,
+    );
+  }
+
+  /// Resets a user's password using the token returned by [verifyOtp].
+  static Future<void> resetPasswordWithOtp({
+    required String channel,
+    required String target,
+    required String verificationToken,
+    required String newPassword,
+  }) async {
+    final normalized = _normalizeOtpTarget(channel, target);
+    await _invokeOtpFunction('reset-password', {
+      'channel': channel,
+      'target': normalized,
+      'verification_token': verificationToken,
+      'new_password': newPassword,
+    });
+  }
+
   // ---------- C3 / C4 vehicles ----------
 
   static Future<List<Vehicle>> fetchVehicles(VehicleFilter f) =>
@@ -210,7 +312,8 @@ class Api {
             if (uid == null) return null;
             final rows = await supabase
                 .from('rentals')
-                .select('id, scheduled_end_time, vehicles(id, type, display_name)')
+                .select(
+                    'id, scheduled_end_time, vehicles(id, type, display_name)')
                 .eq('customer_id', uid)
                 .inFilter('status', ['checked_in', 'active'])
                 .order('scheduled_end_time')
@@ -220,7 +323,9 @@ class Api {
             final v = r['vehicles'] as Map;
             return (
               id: r['id'] as String,
-              vehicle: (((v['display_name'] ?? '') as String).trim().isNotEmpty ? (v['display_name'] as String).trim() : '${v['type']} ${v['id']}'),
+              vehicle: (((v['display_name'] ?? '') as String).trim().isNotEmpty
+                  ? (v['display_name'] as String).trim()
+                  : '${v['type']} ${v['id']}'),
               end: DateTime.parse(r['scheduled_end_time'] as String).toLocal(),
             );
           },
@@ -363,7 +468,7 @@ class Api {
       }, () => _sampleShopSettings);
 
   static Future<void> updateShopSettings(Map<String, dynamic> updates) =>
-      _orPreview(() async {
+      _orPreview<void>(() async {
         await supabase.from('shop_settings').update({
           ...updates,
           'updated_at': DateTime.now().toUtc().toIso8601String(),
