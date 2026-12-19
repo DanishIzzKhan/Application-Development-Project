@@ -14,6 +14,7 @@ import 'o12_ai_maintenance.dart';
 import 'o14_reports.dart';
 import 'o15_more.dart';
 import 'o16_settings.dart';
+import 'o17_customers.dart';
 
 /// Owner app frame: shows one tab at a time with the bottom bar
 /// (Home · Rentals · [Scan QR] · Map · Vehicles). More is opened from the
@@ -125,6 +126,7 @@ class _OwnerShellState extends State<OwnerShell>
       const O9VehiclesScreen(), // O9 Vehicles
       O15MoreScreen(
         onOpenPayments: () => pushPage(const O11PaymentsScreen()),
+        onOpenCustomers: () => pushPage(const O17CustomersScreen()),
         onOpenMaintenance: () => pushPage(const O12AiMaintenanceScreen()),
         onOpenAlerts: () => pushPage(
           O8AlertsScreen(
