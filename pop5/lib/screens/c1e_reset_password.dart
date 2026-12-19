@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../services/api.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/friendly_error.dart';
@@ -8,9 +9,20 @@ import 'c1_login.dart';
 
 class ResetPasswordScreen extends StatefulWidget {
   /// true  = opened from the password recovery email link
-  /// false = opened normally, e.g. from Settings
+  /// false = opened normally, e.g. from Settings (or OTP recovery when the
+  ///         fields below are provided)
   final bool isRecovery;
-  const ResetPasswordScreen({super.key, this.isRecovery = false});
+  final String? channel;
+  final String? target;
+  final String? verificationToken;
+
+  const ResetPasswordScreen({
+    super.key,
+    this.isRecovery = false,
+    this.channel,
+    this.target,
+    this.verificationToken,
+  });
 
   @override
   State<ResetPasswordScreen> createState() => _ResetPasswordScreenState();
@@ -19,13 +31,32 @@ class ResetPasswordScreen extends StatefulWidget {
 class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
   final _newPassword = TextEditingController();
   final _confirmPassword = TextEditingController();
+  String? _errorText;
   bool _loading = false;
+
+  bool get _isOtpRecovery =>
+      (widget.channel?.isNotEmpty ?? false) &&
+      (widget.target?.isNotEmpty ?? false) &&
+      (widget.verificationToken?.isNotEmpty ?? false);
+
+  @override
+  void initState() {
+    super.initState();
+    _newPassword.addListener(_clearError);
+    _confirmPassword.addListener(_clearError);
+  }
 
   @override
   void dispose() {
     _newPassword.dispose();
     _confirmPassword.dispose();
     super.dispose();
+  }
+
+  void _clearError() {
+    if (_errorText != null) {
+      setState(() => _errorText = null);
+    }
   }
 
   void _goToLogin() {
@@ -36,7 +67,7 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
   }
 
   Future<void> _onBack() async {
-    if (!widget.isRecovery) {
+    if (_isOtpRecovery || !widget.isRecovery) {
       Navigator.of(context).maybePop();
       return;
     }
@@ -47,24 +78,49 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
   }
 
   Future<void> _updatePassword() async {
+    if (_loading) return;
+
     final password = _newPassword.text;
     final confirm = _confirmPassword.text;
 
     if (password.isEmpty || confirm.isEmpty) {
-      showToast(context, 'Please fill in both password fields.');
+      const msg = 'Please fill in both password fields.';
+      setState(() => _errorText = msg);
+      showToast(context, msg);
       return;
     }
     if (password.length < 8) {
-      showToast(context, 'Password must be at least 8 characters.');
+      const msg = 'Password must be at least 8 characters.';
+      setState(() => _errorText = msg);
+      showToast(context, msg);
       return;
     }
     if (password != confirm) {
-      showToast(context, 'Passwords do not match.');
+      const msg = 'Passwords do not match.';
+      setState(() => _errorText = msg);
+      showToast(context, msg);
       return;
     }
 
-    setState(() => _loading = true);
+    setState(() {
+      _loading = true;
+      _errorText = null;
+    });
+
     try {
+      if (_isOtpRecovery) {
+        await Api.resetPasswordWithOtp(
+          channel: widget.channel!,
+          target: widget.target!,
+          verificationToken: widget.verificationToken!,
+          newPassword: password,
+        );
+        if (!mounted) return;
+        showToast(context, 'Password updated successfully! Please log in.');
+        _goToLogin();
+        return;
+      }
+
       await Supabase.instance.client.auth.updateUser(
         UserAttributes(password: password),
       );
@@ -81,9 +137,14 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
       if (!mounted) return;
       _goToLogin();
     } on AuthException catch (e) {
-      if (mounted) showToast(context, friendlyError(e));
+      if (!mounted) return;
+      final msg = _isOtpRecovery ? e.message : friendlyError(e);
+      setState(() => _errorText = msg);
+      showToast(context, msg);
     } catch (e) {
-      if (mounted) showToast(context, friendlyError(e, 'Failed to update password'));
+      if (mounted) {
+        showToast(context, friendlyError(e, 'Failed to update password'));
+      }
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -133,6 +194,13 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
                     obscure: true,
                     textInputAction: TextInputAction.done,
                   ),
+                  if (_errorText != null) ...[
+                    const SizedBox(height: 10),
+                    Text(
+                      _errorText!,
+                      style: inter(12, color: Colors.red.shade700),
+                    ),
+                  ],
                   const SizedBox(height: 24),
                   PrimaryButton(
                     label: 'Reset Password',
@@ -148,5 +216,3 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
     );
   }
 }
-
-
