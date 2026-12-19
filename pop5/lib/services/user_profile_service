@@ -1,0 +1,187 @@
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+import 'auth_service.dart';
+
+class UserProfileService {
+  UserProfileService({SupabaseClient? client})
+      : _client = client ?? Supabase.instance.client;
+
+  final SupabaseClient _client;
+
+  static const String _profileColumns =
+      'id, full_name, username, email, phone, role, fcm_token, created_at, '
+      'ic_front_path, ic_back_path, accepted_ic_storage, accepted_terms, '
+      'notify_reminders, notify_payments, notify_promotions, avatar_url';
+
+  Future?> fetchMyProfile() async {
+    final user = _client.auth.currentUser;
+    if (user == null) return null;
+
+    return _client
+        .from('users')
+        .select(_profileColumns)
+        .eq('id', user.id)
+        .maybeSingle();
+  }
+
+  /// Ensures a row exists in public.users for the signed-in user without using
+  /// upsert() (since UPDATE on column "id" is intentionally restricted).
+  /// Never writes "role" or "created_at" — Postgres defaults handle both.
+  Future> ensureProfileRow({
+    String? fullName,
+    String? username,
+    String? email,
+    String? phone,
+  }) async {
+    final user = _client.auth.currentUser;
+    if (user == null) {
+      throw StateError('You must be signed in before saving a profile.');
+    }
+
+    final meta = user.userMetadata ?? const <String, dynamic>{};
+
+    final candidateFullName = _firstNonEmpty([
+      fullName,
+      meta['full_name'],
+      meta['name'],
+    ]);
+    final candidateUsername = _firstNonEmpty([
+      username,
+      meta['username'],
+    ]);
+    final candidateEmail = _firstNonEmpty([
+      email,
+      user.email,
+      meta['email'],
+    ])?.toLowerCase();
+    final rawPhone = _firstNonEmpty([
+      phone,
+      user.phone,
+    ]);
+    final candidatePhone = rawPhone == null
+        ? null
+        : AuthService.normalizeMalaysiaPhone(rawPhone);
+    final candidateAvatar = _firstNonEmpty([
+      meta['avatar_url'],
+      meta['picture'],
+    ]);
+
+    final existing = await fetchMyProfile();
+
+    if (existing == null) {
+      final insertData = <String, dynamic>{
+        'id': user.id,
+        'username': candidateUsername ?? 'user_${user.id.substring(0, 8)}',
+      };
+      if (candidateFullName != null) {
+        insertData['full_name'] = candidateFullName;
+      }
+      if (candidateEmail != null) {
+        insertData['email'] = candidateEmail;
+      }
+      if (candidatePhone != null && AuthService.isValidE164(candidatePhone)) {
+        insertData['phone'] = candidatePhone;
+      }
+      if (candidateAvatar != null) {
+        insertData['avatar_url'] = candidateAvatar;
+      }
+
+      await _client.from('users').insert(insertData);
+    } else {
+      final updateData = <String, dynamic>{};
+
+      void putIfNeeded(
+        String key,
+        String? explicitValue,
+        String? fallbackValue,
+      ) {
+        final current = existing[key];
+        final isEmptyCurrent =
+            current == null || (current is String && current.trim().isEmpty);
+        final cleanExplicit = _firstNonEmpty([explicitValue]);
+        if (cleanExplicit != null) {
+          updateData[key] = cleanExplicit;
+        } else if (isEmptyCurrent && fallbackValue != null) {
+          updateData[key] = fallbackValue;
+        }
+      }
+
+      putIfNeeded('full_name', fullName, candidateFullName);
+      putIfNeeded('username', username, candidateUsername);
+      putIfNeeded('email', email?.toLowerCase(), candidateEmail);
+      putIfNeeded(
+        'phone',
+        phone == null ? null : AuthService.normalizeMalaysiaPhone(phone),
+        (candidatePhone != null && AuthService.isValidE164(candidatePhone))
+            ? candidatePhone
+            : null,
+      );
+      putIfNeeded('avatar_url', null, candidateAvatar);
+
+      if (updateData.isNotEmpty) {
+        await _client.from('users').update(updateData).eq('id', user.id);
+      }
+    }
+
+    final saved = await fetchMyProfile();
+    if (saved == null) {
+      throw StateError('Profile row could not be loaded after saving.');
+    }
+    return saved;
+  }
+
+  /// Saves IC photo storage paths and consent checkboxes onto public.users.
+  Future> saveIcSubmission({
+    required String icFrontPath,
+    required String icBackPath,
+    required bool acceptedIcStorage,
+    required bool acceptedTerms,
+  }) async {
+    final user = _client.auth.currentUser;
+    if (user == null) {
+      throw StateError('You must be signed in before uploading IC documents.');
+    }
+
+    await ensureProfileRow();
+
+    await _client.from('users').update({
+      'ic_front_path': icFrontPath,
+      'ic_back_path': icBackPath,
+      'accepted_ic_storage': acceptedIcStorage,
+      'accepted_terms': acceptedTerms,
+    }).eq('id', user.id);
+
+    final saved = await fetchMyProfile();
+    if (saved == null) {
+      throw StateError('Profile could not be reloaded after IC upload.');
+    }
+    return saved;
+  }
+
+  static bool isKycComplete(Map<String, dynamic>? profile) {
+    if (profile == null) return false;
+    final front = (profile['ic_front_path'] as String?)?.trim() ?? '';
+    final back = (profile['ic_back_path'] as String?)?.trim() ?? '';
+    final acceptedIc = profile['accepted_ic_storage'] == true;
+    final acceptedTerms = profile['accepted_terms'] == true;
+    return front.isNotEmpty && back.isNotEmpty && acceptedIc && acceptedTerms;
+  }
+
+  static String roleOf(Map<String, dynamic>? profile) {
+    return (profile?['role'] as String?)?.toLowerCase().trim() ?? 'customer';
+  }
+
+  static bool isOwner(Map<String, dynamic>? profile) {
+    return roleOf(profile) == 'owner';
+  }
+
+  static String? _firstNonEmpty(List<Object?> values) {
+    for (final v in values) {
+      if (v is String) {
+        final trimmed = v.trim();
+        if (trimmed.isNotEmpty) return trimmed;
+      }
+    }
+    return null;
+  }
+}
