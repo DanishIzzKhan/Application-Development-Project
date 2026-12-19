@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 class O15MoreScreen extends StatelessWidget {
   final VoidCallback? onOpenPayments;
+  final VoidCallback? onOpenCustomers;
   final VoidCallback? onOpenMaintenance;
   final VoidCallback? onOpenAlerts;
   final VoidCallback? onOpenReports;
@@ -12,6 +13,7 @@ class O15MoreScreen extends StatelessWidget {
   const O15MoreScreen({
     super.key,
     this.onOpenPayments,
+    this.onOpenCustomers,
     this.onOpenMaintenance,
     this.onOpenAlerts,
     this.onOpenReports,
@@ -31,6 +33,12 @@ class O15MoreScreen extends StatelessWidget {
         title: 'Payments',
         subtitle: 'All payments and cash records',
         onTap: onOpenPayments ?? () => _stub(context, 'Payments (O11)'),
+      ),
+      _MoreItem(
+        icon: Icons.people_outline,
+        title: 'Customers',
+        subtitle: 'Accounts, IC, receipts and delete',
+        onTap: onOpenCustomers ?? () => _stub(context, 'Customers (O17)'),
       ),
       _MoreItem(
         icon: Icons.build_outlined,
