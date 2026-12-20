@@ -3,6 +3,7 @@ import '../widgets/bike_loader.dart';
 import '../widgets/friendly_error.dart';
 import 'package:flutter/material.dart';
 import '../services/api.dart';
+import 'c1_login.dart';
 
 class O16SettingsScreen extends StatefulWidget {
   final VoidCallback? onLogout;
@@ -132,12 +133,23 @@ class _O16SettingsScreenState extends State<O16SettingsScreen> {
   }
 
   Future<void> _handleLogout() async {
-    await Api.signOut();
-    if (!mounted) return;
+    // The owner shell asks "Log out?", signs out and clears every screen
+    // back to the login page, so it must be the only one doing it.
     if (widget.onLogout != null) {
       widget.onLogout!();
+      return;
     }
-    Navigator.of(context).popUntil((route) => route.isFirst);
+    // Opened without the shell: sign out and go straight to the login page.
+    try {
+      await Api.signOut();
+    } catch (_) {
+      // Offline: still leave.
+    }
+    if (!mounted) return;
+    Navigator.of(context).pushAndRemoveUntil(
+      MaterialPageRoute(builder: (_) => const LoginScreen()),
+      (_) => false,
+    );
   }
 
   String _formatLimitLabel(int blocks) {
