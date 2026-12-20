@@ -218,6 +218,8 @@ class TrackedVehicleMapItem {
   final double lng;
   final double distanceMeters;
   final bool isOutsideGeofence;
+  final String geofenceState; // 'inside' | 'near' | 'outside' | 'no_signal'
+  final DateTime? lastUpdatedAt;
   final String timeLeftLabel;
 
   const TrackedVehicleMapItem({
@@ -230,9 +232,13 @@ class TrackedVehicleMapItem {
     required this.lng,
     required this.distanceMeters,
     required this.isOutsideGeofence,
+    this.geofenceState = 'inside',
+    this.lastUpdatedAt,
     required this.timeLeftLabel,
   });
 
+  bool get isNearBoundary => geofenceState == 'near';
+  bool get hasNoSignal => geofenceState == 'no_signal';
   LatLng get position => LatLng(lat, lng);
 }
 
@@ -247,6 +253,9 @@ class OwnerLiveMapData {
   /// Tracked rentals whose phone has not sent a recent position.
   final List<String> noSignal;
 
+  /// Full records for no-signal rentals so O7 can still run the simulator or open route history.
+  final List<TrackedVehicleMapItem> noSignalItems;
+
   const OwnerLiveMapData({
     required this.parkLat,
     required this.parkLng,
@@ -254,9 +263,46 @@ class OwnerLiveMapData {
     required this.trackedVehicles,
     required this.untrackedWalkIns,
     this.noSignal = const [],
+    this.noSignalItems = const [],
   });
 
   LatLng get parkCenter => LatLng(parkLat, parkLng);
+}
+
+/// Single GPS breadcrumb for O7b Route History (ADP-64).
+class RoutePoint {
+  final double lat;
+  final double lng;
+  final double? distanceMeters;
+  final String geofenceState;
+  final bool isSimulated;
+  final DateTime recordedAt;
+
+  const RoutePoint({
+    required this.lat,
+    required this.lng,
+    this.distanceMeters,
+    required this.geofenceState,
+    required this.isSimulated,
+    required this.recordedAt,
+  });
+
+  LatLng get position => LatLng(lat, lng);
+}
+
+/// Route history payload for one rental (ADP-64).
+class RouteHistoryData {
+  final LatLng parkCenter;
+  final double geofenceRadiusMeters;
+  final double distanceKm;
+  final List<RoutePoint> points;
+
+  const RouteHistoryData({
+    required this.parkCenter,
+    required this.geofenceRadiusMeters,
+    required this.distanceKm,
+    required this.points,
+  });
 }
 
 /// Customer-reported issue item for O13 Service History (ADP-136).
@@ -474,7 +520,7 @@ class OwnerApi {
 
   static const double _parkCenterLat = 1.5605;
   static const double _parkCenterLng = 103.6385;
-  static const double _parkGeofenceRadiusMeters = 500.0;
+  static const double _parkGeofenceRadiusMeters = 800.0;
   static const Distance _geoDistance = Distance();
 
   static Future<OwnerLiveMapData> fetchLiveMapData() async {
@@ -493,13 +539,13 @@ class OwnerApi {
             .maybeSingle();
         centerLat = (s?['geofence_lat'] as num?)?.toDouble() ?? centerLat;
         centerLng = (s?['geofence_lng'] as num?)?.toDouble() ?? centerLng;
-        radius =
-            (s?['geofence_radius_meters'] as num?)?.toDouble() ?? radius;
+        radius = (s?['geofence_radius_meters'] as num?)?.toDouble() ?? radius;
       } catch (e) {
         debugPrint('Geofence settings not loaded, using defaults: $e');
       }
       final parkCenter = LatLng(centerLat, centerLng);
       final List<String> noSignal = [];
+      final List<TrackedVehicleMapItem> noSignalItems = [];
 
       final rentalRows = await supabase
           .from('rentals')
@@ -530,7 +576,13 @@ class OwnerApi {
           continue;
         }
 
-        // Real position only. No recent fix = "no signal", never a fake dot.
+        final rawEnd = r['scheduled_end_time']?.toString();
+        final timeLeft = rawEnd != null
+            ? _formatRemainingDuration(DateTime.parse(rawEnd).toLocal(), now)
+            : 'Active';
+
+        // Real position only. No recent fix = "no signal" (never a fake dot),
+        // but kept in noSignalItems so the owner can still simulate or view history.
         final lat = double.tryParse(vMap?['lat']?.toString() ?? '');
         final lng = double.tryParse(vMap?['lng']?.toString() ?? '');
         final seen =
@@ -541,6 +593,23 @@ class OwnerApi {
           if (shortCode.isNotEmpty && !noSignal.contains(shortCode)) {
             noSignal.add(shortCode);
           }
+          final lastDist = (lat != null && lng != null)
+              ? _geoDistance.as(LengthUnit.Meter, parkCenter, LatLng(lat, lng))
+              : 0.0;
+          noSignalItems.add(TrackedVehicleMapItem(
+            rentalId: rId,
+            vehicleId: vId,
+            shortCode: shortCode,
+            vehicleTitle: vehicleTitle,
+            customerName: customerName,
+            lat: lat ?? centerLat,
+            lng: lng ?? centerLng,
+            distanceMeters: lastDist,
+            isOutsideGeofence: false,
+            geofenceState: 'no_signal',
+            lastUpdatedAt: seen?.toLocal(),
+            timeLeftLabel: timeLeft,
+          ));
           continue;
         }
 
@@ -550,11 +619,11 @@ class OwnerApi {
           LatLng(lat, lng),
         );
         final isOutside = dist > radius;
-
-        final rawEnd = r['scheduled_end_time']?.toString();
-        final timeLeft = rawEnd != null
-            ? _formatRemainingDuration(DateTime.parse(rawEnd).toLocal(), now)
-            : 'Active';
+        final geoState = isOutside
+            ? 'outside'
+            : (dist > (radius - 100).clamp(0.0, double.infinity)
+                ? 'near'
+                : 'inside');
 
         tracked.add(TrackedVehicleMapItem(
           rentalId: rId,
@@ -566,15 +635,21 @@ class OwnerApi {
           lng: lng,
           distanceMeters: dist,
           isOutsideGeofence: isOutside,
+          geofenceState: geoState,
+          lastUpdatedAt: seen.toLocal(),
           timeLeftLabel: timeLeft,
         ));
       }
 
-      // Show outside vehicles first in the status list
+      // Show outside vehicles first, then near-boundary, then inside.
+      int rank(TrackedVehicleMapItem item) => switch (item.geofenceState) {
+            'outside' => 0,
+            'near' => 1,
+            _ => 2,
+          };
       tracked.sort((a, b) {
-        if (a.isOutsideGeofence != b.isOutsideGeofence) {
-          return a.isOutsideGeofence ? -1 : 1;
-        }
+        final cmp = rank(a).compareTo(rank(b));
+        if (cmp != 0) return cmp;
         return a.shortCode.compareTo(b.shortCode);
       });
 
@@ -585,6 +660,7 @@ class OwnerApi {
         trackedVehicles: tracked,
         untrackedWalkIns: untracked,
         noSignal: noSignal,
+        noSignalItems: noSignalItems,
       );
     } catch (e) {
       if (AppConfig.uiPreviewMode) {
@@ -595,34 +671,96 @@ class OwnerApi {
     }
   }
 
-  /// Updates [vehicleId] GPS coordinates in `vehicles` and logs a geofence alert if outside.
+  /// Sends one simulated GPS point through the server RPC (updates live marker,
+  /// logs route history, increments distance_km, and fires geofence alerts).
+  static Future<Map<String, dynamic>> simulateRentalPoint({
+    required String rentalId,
+    required double lat,
+    required double lng,
+  }) async {
+    final res = await supabase.rpc('simulate_rental_location', params: {
+      'p_rental_id': rentalId,
+      'p_lat': lat,
+      'p_lng': lng,
+    });
+    return res is Map ? Map<String, dynamic>.from(res) : {};
+  }
+
+  /// Places [item] either outside or safely inside the current geofence via the RPC.
   static Future<void> setVehicleGeofenceDemoPosition({
     required TrackedVehicleMapItem item,
     required bool placeOutside,
+    LatLng? parkCenter,
+    double? radiusMeters,
   }) async {
-    final targetLat = placeOutside ? 1.5515 : 1.5608;
-    final targetLng = placeOutside ? 103.6345 : 103.6382;
-    await supabase
-        .from('vehicles')
-        .update({'lat': targetLat, 'lng': targetLng}).eq('id', item.vehicleId);
+    final center = parkCenter ?? const LatLng(_parkCenterLat, _parkCenterLng);
+    final radius = radiusMeters ?? _parkGeofenceRadiusMeters;
+    final target = _geoDistance.offset(
+      center,
+      placeOutside ? radius + 150.0 : radius * 0.25,
+      90, // East of center
+    );
+    await simulateRentalPoint(
+      rentalId: item.rentalId,
+      lat: target.latitude,
+      lng: target.longitude,
+    );
+  }
 
-    if (placeOutside) {
-      final uid = supabase.auth.currentUser?.id;
-      if (uid != null) {
-        try {
-          await supabase.from('notifications').insert({
-            'user_id': uid,
-            if (item.rentalId.isNotEmpty) 'rental_id': item.rentalId,
-            'type': 'geofence',
-            'title': '${item.vehicleTitle} left UTM Campus',
-            'body':
-                'Tracked vehicle crossed the 500m UTM Campus geofence boundary.',
-          });
-        } catch (e) {
-          debugPrint('Insert geofence notification skipped: $e');
-        }
-      }
+  /// Loads recorded GPS breadcrumbs and distance for O7b Route History (ADP-64).
+  static Future<RouteHistoryData> fetchRouteHistory(String rentalId) async {
+    var centerLat = _parkCenterLat;
+    var centerLng = _parkCenterLng;
+    var radius = _parkGeofenceRadiusMeters;
+    try {
+      final s = await supabase
+          .from('shop_settings')
+          .select('geofence_lat, geofence_lng, geofence_radius_meters')
+          .eq('id', 1)
+          .maybeSingle();
+      centerLat = (s?['geofence_lat'] as num?)?.toDouble() ?? centerLat;
+      centerLng = (s?['geofence_lng'] as num?)?.toDouble() ?? centerLng;
+      radius = (s?['geofence_radius_meters'] as num?)?.toDouble() ?? radius;
+    } catch (_) {}
+
+    double distanceKm = 0.0;
+    try {
+      final r = await supabase
+          .from('rentals')
+          .select('distance_km')
+          .eq('id', rentalId)
+          .maybeSingle();
+      distanceKm = (r?['distance_km'] as num?)?.toDouble() ?? 0.0;
+    } catch (_) {}
+
+    final rows = await supabase
+        .from('rental_locations')
+        .select(
+            'lat, lng, distance_m, geofence_state, is_simulated, recorded_at')
+        .eq('rental_id', rentalId)
+        .order('recorded_at', ascending: true)
+        .order('id', ascending: true);
+
+    final List<RoutePoint> points = [];
+    for (final m in rows) {
+      points.add(RoutePoint(
+        lat: (m['lat'] as num).toDouble(),
+        lng: (m['lng'] as num).toDouble(),
+        distanceMeters: (m['distance_m'] as num?)?.toDouble(),
+        geofenceState: (m['geofence_state'] ?? 'inside').toString(),
+        isSimulated: m['is_simulated'] == true,
+        recordedAt:
+            DateTime.tryParse(m['recorded_at']?.toString() ?? '')?.toLocal() ??
+                DateTime.now(),
+      ));
     }
+
+    return RouteHistoryData(
+      parkCenter: LatLng(centerLat, centerLng),
+      geofenceRadiusMeters: radius,
+      distanceKm: distanceKm,
+      points: points,
+    );
   }
 
   static String _shortVehicleCode(String vehicleId) {
@@ -759,7 +897,9 @@ class OwnerApi {
           }
           final typeLabel = type == 'extension'
               ? 'Extension payment'
-              : (type == 'late_block' || type == 'late' || type == 'late_charge')
+              : (type == 'late_block' ||
+                      type == 'late' ||
+                      type == 'late_charge')
                   ? 'Late charge · customer pays in the app (or confirm cash)'
                   : 'Pay at counter';
           waitingConfirmation.add(PendingPaymentItem(
@@ -776,7 +916,8 @@ class OwnerApi {
 
       final rentalRows = await supabase
           .from('rentals')
-          .select('*, vehicles(id, type, display_name), users(username, full_name)')
+          .select(
+              '*, vehicles(id, type, display_name), users(username, full_name)')
           .order('scheduled_start_time', ascending: false)
           .limit(30);
 
