@@ -181,7 +181,8 @@ OutlineInputBorder _border(Color c, [double w = 1.2]) => OutlineInputBorder(
     );
 
 /// Label above a 48px outlined input, as in the wireframe.
-class AppField extends StatelessWidget {
+/// Shows a password visibility toggle when [obscure] is true.
+class AppField extends StatefulWidget {
   final String label;
   final String hint;
   final TextEditingController controller;
@@ -202,21 +203,40 @@ class AppField extends StatelessWidget {
   });
 
   @override
+  State<AppField> createState() => _AppFieldState();
+}
+
+class _AppFieldState extends State<AppField> {
+  bool _hidden = true;
+
+  @override
+  void didUpdateWidget(covariant AppField oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!oldWidget.obscure && widget.obscure) {
+      _hidden = true;
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final isObscured = widget.obscure && _hidden;
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(label, style: inter(13.5, weight: FontWeight.w700)),
+        Text(widget.label, style: inter(13.5, weight: FontWeight.w700)),
         const SizedBox(height: 8),
         TextFormField(
-          controller: controller,
-          obscureText: obscure,
-          keyboardType: keyboardType,
-          textInputAction: textInputAction,
-          validator: validator,
+          controller: widget.controller,
+          obscureText: isObscured,
+          enableSuggestions: !widget.obscure,
+          autocorrect: !widget.obscure,
+          keyboardType: widget.keyboardType,
+          textInputAction: widget.textInputAction,
+          validator: widget.validator,
           style: inter(15),
           decoration: InputDecoration(
-            hintText: hint,
+            hintText: widget.hint,
             hintStyle: inter(15, color: AppColors.hint),
             filled: true,
             fillColor: Colors.white,
@@ -227,6 +247,19 @@ class AppField extends StatelessWidget {
             focusedBorder: _border(AppColors.teal, 1.8),
             errorBorder: _border(AppColors.red),
             focusedErrorBorder: _border(AppColors.red, 1.8),
+            suffixIcon: widget.obscure
+                ? IconButton(
+                    tooltip: _hidden ? 'Show password' : 'Hide password',
+                    icon: Icon(
+                      _hidden
+                          ? Icons.visibility_outlined
+                          : Icons.visibility_off_outlined,
+                      color: _hidden ? AppColors.text2 : AppColors.teal,
+                      size: 20,
+                    ),
+                    onPressed: () => setState(() => _hidden = !_hidden),
+                  )
+                : null,
           ),
         ),
       ],
@@ -444,9 +477,3 @@ String formatDateTime(DateTime t) {
   String two(int n) => n.toString().padLeft(2, '0');
   return '${two(t.day)}/${two(t.month)}/${t.year}  $h12:${two(t.minute)} $ampm';
 }
-
-
-
-
-
-
