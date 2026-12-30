@@ -1,4 +1,7 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../models/rental.dart';
@@ -35,6 +38,18 @@ class _StartRentalScreenState extends State<StartRentalScreen> {
   late bool _paid = _r.isPaid; // already paid online -> true
   bool _icMatches = false; // checked again on every visit
   VehicleCondition _condition = VehicleCondition.good;
+
+  // Minor issue at handover: what is wrong + optional photo (ADP-231),
+  // saved on the 'pickup' check so O6 can compare it at return.
+  final _issueNote = TextEditingController();
+  final _picker = ImagePicker();
+  Uint8List? _issuePhoto;
+  bool get _hasIssue => _condition == VehicleCondition.minorIssue;
+
+  /// Damaged vehicles can't be handed over (owner_start_rental refuses).
+  bool get _isDamaged => _condition == VehicleCondition.damaged;
+  bool _markedForRepair = false; // "Mark under repair" done on this screen
+
   int _payment = 0; // Cash by default
   String? _paidWith; // method confirmed on this screen
   bool _busy = false; // a database call is running
@@ -45,18 +60,47 @@ class _StartRentalScreenState extends State<StartRentalScreen> {
 
   /// Everyone must have paid. App customers also need the IC tick box;
   /// walk-ins gave their details at the counter on O4.
-  bool get _canStart => _paid && (_r.isWalkIn || _icMatches);
+  bool get _canStart =>
+      _paid &&
+      (_r.isWalkIn || _icMatches) &&
+      !_isDamaged &&
+      !(_hasIssue && _issueNote.text.trim().isEmpty);
 
   /// Lines shown under the Start button: what is still missing.
   List<String> get _missing => [
         if (!_paid) 'Confirm payment to start',
         if (!_r.isWalkIn && !_icMatches) 'Tick the IC check to start',
+        if (_hasIssue && _issueNote.text.trim().isEmpty) 'Describe the issue',
+        if (_isDamaged) 'Damaged vehicles can\'t be handed over',
       ];
 
   @override
   void initState() {
     super.initState();
     if (_r.fromDatabase) _refresh();
+    // Redraw while typing, so the Start button turns dark once filled.
+    _issueNote.addListener(() => setState(() {}));
+  }
+
+  @override
+  void dispose() {
+    _issueNote.dispose();
+    super.dispose();
+  }
+
+  Future<void> _takeIssuePhoto() async {
+    try {
+      final file = await _picker.pickImage(
+          source: ImageSource.camera, maxWidth: 1600, imageQuality: 85);
+      if (file == null) return;
+      final bytes = await file.readAsBytes();
+      if (mounted) setState(() => _issuePhoto = bytes);
+    } catch (_) {
+      if (mounted) {
+        showTopNotice(context,
+            title: 'Could not open the camera', type: NoticeType.error);
+      }
+    }
   }
 
   /// Reloads the booking, e.g. the customer may have just paid online.
@@ -148,10 +192,48 @@ class _StartRentalScreenState extends State<StartRentalScreen> {
       final ok = await _save("Couldn't start the rental",
           () => OwnerApi.startRental(_r.id, _condition.label));
       if (!ok || !mounted) return;
+      if (_hasIssue) await _saveHandoverIssue();
+      if (!mounted) return;
     }
     showTopNotice(context,
         title: '${_r.vehicleName} rental started', type: NoticeType.success);
     Navigator.of(context).pop(true);
+  }
+
+  /// Damaged: take the vehicle out of use (ADP-231).
+  Future<void> _markUnderRepair() async {
+    if (_r.fromDatabase) {
+      final ok = await _save("Couldn't mark it under repair",
+          () => OwnerApi.markRentalVehicleUnderRepair(_r.id));
+      if (!ok || !mounted) return;
+    }
+    setState(() => _markedForRepair = true);
+    showTopNotice(context,
+        title: '${_r.vehicleName} marked under repair',
+        lines: ['Customers can no longer book it.'],
+        type: NoticeType.success);
+  }
+
+  /// Minor issue: uploads the photo (if any) and adds the notes to the
+  /// handover check. The rental has already started, so a failure here
+  /// only warns the owner; it does not undo the start.
+  Future<void> _saveHandoverIssue() async {
+    try {
+      String? photoPath;
+      if (_issuePhoto != null) {
+        photoPath = await OwnerApi.uploadIssuePhoto(_r.id, _issuePhoto!);
+      }
+      await OwnerApi.savePickupIssue(_r.id,
+          notes: _issueNote.text.trim(), photoPath: photoPath);
+    } catch (e) {
+      debugPrint('Handover issue not saved: $e');
+      if (mounted) {
+        showTopNotice(context,
+            title: "Rental started, but the issue note wasn't saved",
+            lines: ['Write it down. Check your internet connection.'],
+            type: NoticeType.error);
+      }
+    }
   }
 
   @override
@@ -287,6 +369,97 @@ class _StartRentalScreenState extends State<StartRentalScreen> {
             value: _condition,
             onChanged: (c) => setState(() => _condition = c),
           ),
+
+          // ---- Damaged: can't hand over (ADP-231) ----
+          if (_isDamaged) ...[
+            const SizedBox(height: 12),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: AppColors.redSoft,
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      const Icon(Icons.warning_amber_rounded,
+                          color: AppColors.red, size: 20),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text("Damaged vehicles can't be handed over",
+                            style: inter(14,
+                                weight: FontWeight.w700,
+                                color: AppColors.red)),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                      _markedForRepair
+                          ? 'Marked under repair ✓. Give the customer '
+                              'another vehicle with a new booking.'
+                          : 'Mark it under repair, then give the customer '
+                              'another vehicle.',
+                      style: inter(13, color: AppColors.text2)),
+                  if (!_markedForRepair) ...[
+                    const SizedBox(height: 10),
+                    SmallButton(
+                      label: 'Mark under repair',
+                      icon: Icons.build_outlined,
+                      primary: false,
+                      onPressed: _busy ? null : _markUnderRepair,
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ],
+
+          // ---- Issue details (Minor issue only, ADP-231) ----
+          if (_hasIssue) ...[
+            const SizedBox(height: 12),
+            AppField(
+              label: 'What is wrong?',
+              hint: 'e.g. scratch on the left side, bell missing',
+              controller: _issueNote,
+            ),
+            const SizedBox(height: 10),
+            GestureDetector(
+              onTap: _takeIssuePhoto,
+              child: DashedBox(
+                height: 80,
+                child: _issuePhoto != null
+                    ? Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(10),
+                            child: Image.memory(_issuePhoto!,
+                                width: 88, height: 60, fit: BoxFit.contain),
+                          ),
+                          const SizedBox(width: 12),
+                          Text('Photo added ✓ (tap to retake)',
+                              style: inter(13, weight: FontWeight.w600)),
+                        ],
+                      )
+                    : Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          const Icon(Icons.camera_alt_outlined, size: 22),
+                          const SizedBox(height: 4),
+                          Text('Add photo of the issue (optional)',
+                              style: inter(13, weight: FontWeight.w600)),
+                        ],
+                      ),
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text('Saved with the rental, so you can compare it at return.',
+                style: inter(12, color: AppColors.hint)),
+          ],
 
           const Spacer(),
           const SizedBox(height: 16),

@@ -2465,6 +2465,61 @@ class OwnerApi {
     return path;
   }
 
+  // ---------- Handover check (ADP-231) ----------
+
+  /// O5: adds what is wrong (and an optional photo) to the handover check
+  /// that owner_start_rental just saved, for a "Minor issue".
+  static Future<void> savePickupIssue(String rentalId,
+      {required String notes, String? photoPath}) async {
+    await supabase.rpc('owner_save_pickup_issue', params: {
+      'p_rental_id': rentalId,
+      'p_notes': notes,
+      'p_photo_path': photoPath,
+    });
+  }
+
+  /// O5 "Damaged": marks the booked vehicle under repair, so it leaves
+  /// the walk-in list and the customer app, and shows as HIGH in O12.
+  static Future<void> markRentalVehicleUnderRepair(String rentalId) async {
+    final row = await supabase
+        .from('rentals')
+        .select('vehicle_id')
+        .eq('id', rentalId)
+        .single();
+    await setVehicleUnderRepair(row['vehicle_id'].toString(), true);
+  }
+
+  /// O6: the condition saved at handover, so the owner can compare it with
+  /// the return. The photo comes back as a 10-minute signed link.
+  static Future<PickupCheck?> fetchPickupCheck(String rentalId) async {
+    final rows = await supabase
+        .from('vehicle_condition_checks')
+        .select('condition, notes, photo_url, recorded_at')
+        .eq('rental_id', rentalId)
+        .eq('stage', 'pickup')
+        .order('recorded_at', ascending: false)
+        .limit(1);
+    if (rows.isEmpty) return null;
+    final row = rows.first;
+    final path = (row['photo_url'] ?? '').toString();
+    String? photoUrl;
+    if (path.isNotEmpty) {
+      try {
+        photoUrl = await supabase.storage
+            .from('report-photos')
+            .createSignedUrl(path, 600);
+      } catch (e) {
+        debugPrint('Handover photo link failed: $e');
+      }
+    }
+    final notes = (row['notes'] ?? '').toString().trim();
+    return PickupCheck(
+      condition: (row['condition'] ?? 'Good').toString(),
+      notes: notes.isEmpty ? null : notes,
+      photoUrl: photoUrl,
+    );
+  }
+
   static Future<void> endRental(
     String rentalId, {
     required DateTime returnTime,
@@ -2528,4 +2583,15 @@ class CustomerReportDetails {
     required this.photoUrl,
     required this.resolved,
   });
+}
+
+/// The vehicle's condition at handover (O5), shown on O6 (ADP-231).
+class PickupCheck {
+  final String condition; // 'Good' | 'Minor issue'
+  final String? notes;
+  final String? photoUrl; // signed link, null if no photo
+
+  const PickupCheck({required this.condition, this.notes, this.photoUrl});
+
+  bool get isGood => condition == 'Good';
 }
