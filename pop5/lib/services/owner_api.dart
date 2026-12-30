@@ -2372,6 +2372,80 @@ class OwnerApi {
     return PastRental(title, '$date · returned on time', rentalId: id);
   }
 
+  // ---------- O8 customer report details (ADP-230) ----------
+
+  /// The customer report behind a "problem reported" alert: the newest
+  /// C11 report for [rentalId] made at or before the alert [alertAt].
+  /// The photo comes back as a signed link (10 minutes), because
+  /// report-photos is private (owners may read it: report_read_own_or_owner).
+  static Future<CustomerReportDetails?> fetchCustomerReport({
+    required String rentalId,
+    DateTime? alertAt,
+  }) async {
+    var query = supabase
+        .from('maintenance_logs')
+        .select('id, vehicle_id, rental_id, reported_by, issue_description, '
+            'photo_path, status, created_at, vehicles(id, type, display_name)')
+        .eq('rental_id', rentalId)
+        .eq('log_type', 'customer_report');
+    if (alertAt != null) {
+      // The alert is made right after the report, so allow a minute.
+      query = query.lte('created_at',
+          alertAt.add(const Duration(minutes: 1)).toUtc().toIso8601String());
+    }
+    final rows =
+        await query.order('created_at', ascending: false).limit(1);
+    if (rows.isEmpty) return null;
+    final row = rows.first;
+
+    String? photoUrl;
+    final path = (row['photo_path'] ?? '').toString();
+    if (path.isNotEmpty) {
+      try {
+        photoUrl = await supabase.storage
+            .from('report-photos')
+            .createSignedUrl(path, 600);
+      } catch (e) {
+        debugPrint('Report photo link failed: $e');
+      }
+    }
+
+    // Who reported it.
+    var who = 'Customer';
+    final uid = row['reported_by']?.toString();
+    if (uid != null && uid.isNotEmpty) {
+      try {
+        final u = await supabase
+            .from('users')
+            .select('username, full_name')
+            .eq('id', uid)
+            .maybeSingle();
+        final name = '${u?['username'] ?? ''}'.trim();
+        final full = '${u?['full_name'] ?? ''}'.trim();
+        if (name.isNotEmpty) {
+          who = name;
+        } else if (full.isNotEmpty) {
+          who = full;
+        }
+      } catch (e) {
+        debugPrint('Report: reporter name skipped: $e');
+      }
+    }
+
+    final v = row['vehicles'] as Map?;
+    return CustomerReportDetails(
+      vehicleId: (row['vehicle_id'] ?? '').toString(),
+      vehicleTitle: v == null ? 'Vehicle' : _vehicleTitle(v),
+      rentalId: rentalId,
+      reportedBy: who,
+      reportedAt: DateTime.parse(row['created_at'] as String).toLocal(),
+      description: (row['issue_description'] ?? '').toString().trim(),
+      hasPhoto: path.isNotEmpty,
+      photoUrl: photoUrl,
+      resolved: (row['status'] ?? '').toString() == 'resolved',
+    );
+  }
+
   static String _vehicleTitle(Map v) {
     final id = '${v['id']}';
     final type = '${v['type']}';
@@ -2429,4 +2503,29 @@ class OwnerApi {
     if (path == null) return null;
     return supabase.storage.from('ic-documents').download(path as String);
   }
+}
+
+/// One C11 customer report, for the O8 report details screen (ADP-230).
+class CustomerReportDetails {
+  final String vehicleId;
+  final String vehicleTitle;
+  final String rentalId;
+  final String reportedBy;
+  final DateTime reportedAt;
+  final String description;
+  final bool hasPhoto; // a photo was attached
+  final String? photoUrl; // null if there is no photo or the link failed
+  final bool resolved; // the owner already logged a service for it
+
+  const CustomerReportDetails({
+    required this.vehicleId,
+    required this.vehicleTitle,
+    required this.rentalId,
+    required this.reportedBy,
+    required this.reportedAt,
+    required this.description,
+    required this.hasPhoto,
+    required this.photoUrl,
+    required this.resolved,
+  });
 }
