@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import '../widgets/bike_loader.dart';
 import 'package:flutter/material.dart';
 
@@ -41,11 +43,29 @@ class RentalsScreenState extends State<RentalsScreen> {
   List<OwnerRental> _withStatus(List<String> statuses) =>
       _rentals.where((r) => statuses.contains(r.status)).toList();
 
+  /// Redraws every minute, so a rental moves to "Overdue" as soon as its
+  /// end time passes (ADP-228).
+  Timer? _clock;
+
   @override
   void initState() {
     super.initState();
     if (!AppConfig.uiPreviewMode) _load();
+    _clock = Timer.periodic(const Duration(minutes: 1), (_) {
+      if (mounted) setState(() {});
+    });
   }
+
+  @override
+  void dispose() {
+    _clock?.cancel();
+    super.dispose();
+  }
+
+  /// Overdue = started, not returned yet, and past its end time. Walk-ins
+  /// and app bookings alike; the same rule as the overdue alert (ADP-215).
+  bool _isOverdue(OwnerRental r, DateTime now) =>
+      r.status == 'active' && !r.isReturned && r.minutesLate(now) > 0;
 
   /// (Re)loads the bookings from Supabase.
   Future<void> _load() async {
@@ -201,13 +221,18 @@ class RentalsScreenState extends State<RentalsScreen> {
     final now = DateTime.now();
     final waiting = _withStatus(['pending_payment']);
     final ready = _withStatus(['ready', 'checked_in']);
-    final active = _withStatus(['active']);
+    // Late rentals get their own section at the top (ADP-228).
+    final overdue =
+        _withStatus(['active']).where((r) => _isOverdue(r, now)).toList();
+    final active =
+        _withStatus(['active']).where((r) => !_isOverdue(r, now)).toList();
     final status = _status();
 
     return Scaffold(
       body: Column(
         children: [
-          _header(waiting.length + ready.length + active.length),
+          _header(waiting.length + ready.length + active.length + overdue.length,
+              overdue.length),
           Expanded(
             child: RefreshIndicator(
         color: AppColors.dark,
@@ -236,6 +261,13 @@ class RentalsScreenState extends State<RentalsScreen> {
             if (status != null)
               status
             else ...[
+              // ---- Overdue -> call the customer, then Returned (ADP-228) ----
+              if (overdue.isNotEmpty) ...[
+                _SectionHead('Overdue', overdue.length, alert: true),
+                for (final r in overdue) _activeRow(r, now),
+                const SizedBox(height: 22),
+              ],
+
               // ---- Waiting for payment -> O5 ----
               _SectionHead('Waiting for payment', waiting.length),
               for (final r in waiting)
@@ -265,29 +297,7 @@ class RentalsScreenState extends State<RentalsScreen> {
 
               // ---- Active -> O6 ----
               _SectionHead('Active', active.length),
-              for (final r in active)
-                _RentalRow(
-                  title: r.title,
-                  subtitle: _activeLine(r, now),
-                  badge: r.isReturned
-                      ? const RentalBadge('RETURNED', filled: false)
-                      : (r.isWalkIn && r.minutesLate(now) > 0
-                          ? const RentalBadge('OVERDUE')
-                          : null),
-                  // Step 1: "Returned" the moment the vehicle arrives (saves the time).
-                  // Step 2: "End" to check condition and charges on O6.
-                  button: r.isReturned
-                      ? SmallButton(
-                          label: 'End',
-                          onPressed: () => _openEnd(r), // O6
-                        )
-                      : SmallButton(
-                          label: 'Returned',
-                          primary: false,
-                          onPressed: () => _markReturned(r),
-                        ),
-                  onTap: () => _openEnd(r), // O6
-                ),
+              for (final r in active) _activeRow(r, now),
               if (active.isEmpty) const _EmptyRow(),
             ],
           ],
@@ -299,7 +309,31 @@ class RentalsScreenState extends State<RentalsScreen> {
     );
   }
 
-  Widget _header(int openCount) {
+  /// One active (or overdue) rental row.
+  Widget _activeRow(OwnerRental r, DateTime now) {
+    return _RentalRow(
+      title: r.title,
+      subtitle: _activeLine(r, now),
+      badge: r.isReturned
+          ? const RentalBadge('RETURNED', filled: false)
+          : (_isOverdue(r, now) ? const RentalBadge('OVERDUE') : null),
+      // Step 1: "Returned" the moment the vehicle arrives (saves the time).
+      // Step 2: "End" to check condition and charges on O6.
+      button: r.isReturned
+          ? SmallButton(
+              label: 'End',
+              onPressed: () => _openEnd(r), // O6
+            )
+          : SmallButton(
+              label: 'Returned',
+              primary: false,
+              onPressed: () => _markReturned(r),
+            ),
+      onTap: () => _openEnd(r), // O6
+    );
+  }
+
+  Widget _header(int openCount, int overdueCount) {
     return Container(
       padding: const EdgeInsets.fromLTRB(20, 0, 16, 18),
       decoration: const BoxDecoration(
@@ -323,7 +357,9 @@ class RentalsScreenState extends State<RentalsScreen> {
                     Text('Rentals',
                         style: inter(26, weight: FontWeight.w800, color: Colors.white)),
                     const SizedBox(height: 2),
-                    Text('$openCount open right now',
+                    Text(
+                        '$openCount open right now'
+                        '${overdueCount > 0 ? ' · $overdueCount overdue' : ''}',
                         style: inter(13,
                             weight: FontWeight.w500,
                             color: Colors.white.withValues(alpha: 0.8))),
@@ -442,7 +478,8 @@ class _RentalRow extends StatelessWidget {
 class _SectionHead extends StatelessWidget {
   final String title;
   final int count;
-  const _SectionHead(this.title, this.count);
+  final bool alert; // red title and count (Overdue)
+  const _SectionHead(this.title, this.count, {this.alert = false});
 
   @override
   Widget build(BuildContext context) {
@@ -450,18 +487,30 @@ class _SectionHead extends StatelessWidget {
       padding: const EdgeInsets.only(bottom: 10),
       child: Row(
         children: [
-          Text(title, style: inter(16, weight: FontWeight.w800)),
+          if (alert) ...[
+            const Icon(Icons.warning_amber_rounded,
+                color: AppColors.red, size: 20),
+            const SizedBox(width: 6),
+          ],
+          Text(title,
+              style: inter(16,
+                  weight: FontWeight.w800,
+                  color: alert ? AppColors.red : AppColors.ink)),
           const SizedBox(width: 8),
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 2),
             decoration: BoxDecoration(
-              color: count > 0 ? AppColors.tealSoft : AppColors.divider,
+              color: alert
+                  ? AppColors.redSoft
+                  : (count > 0 ? AppColors.tealSoft : AppColors.divider),
               borderRadius: BorderRadius.circular(99),
             ),
             child: Text('$count',
                 style: inter(12,
                     weight: FontWeight.w700,
-                    color: count > 0 ? AppColors.dark : AppColors.hint)),
+                    color: alert
+                        ? AppColors.red
+                        : (count > 0 ? AppColors.dark : AppColors.hint))),
           ),
         ],
       ),
