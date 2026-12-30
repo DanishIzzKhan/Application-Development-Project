@@ -5,6 +5,7 @@ class ModelWeights {
   final double intercept;
   final double rentals;
   final double rideHours;
+  final double km;
   final double issues;
   final double daysSinceService;
 
@@ -12,12 +13,13 @@ class ModelWeights {
     required this.intercept,
     required this.rentals,
     required this.rideHours,
+    required this.km,
     required this.issues,
     required this.daysSinceService,
   });
 }
 
-/// AI maintenance models (ADP-199, two models in ADP-213).
+/// AI maintenance models (ADP-199, two models in ADP-213, km in ADP-227).
 ///
 /// Two logistic regression models trained in Google Colab on simulated
 /// data (see ai/maintenance_model.ipynb): one for bicycles and one for
@@ -39,28 +41,32 @@ class MaintenanceModel {
 
   // ---- Bicycle model: road, MTB, BMX, kids bike ----
   static const bicycle = ModelWeights(
-    intercept: -5.9216,
-    rentals: 0.0012,
-    rideHours: 0.0803,
-    issues: 0.9010,
-    daysSinceService: 0.0386,
+    intercept: -5.3453,
+    rentals: 0.0022,
+    rideHours: 0.0371,
+    km: 0.0032,
+    issues: 1.0062,
+    daysSinceService: 0.0403,
   );
 
   // ---- Scooter model: kick scooter and push bike ----
   static const scooter = ModelWeights(
-    intercept: -6.2111,
-    rentals: 0.0641,
-    rideHours: 0.0418,
-    issues: 0.8212,
-    daysSinceService: 0.0132,
+    intercept: -5.5640,
+    rentals: 0.0495,
+    rideHours: 0.0326,
+    km: 0.0020,
+    issues: 0.8411,
+    daysSinceService: 0.0091,
   );
 
   /// Chance (0.0 - 1.0) that the vehicle breaks down in the next 7 days.
   /// Picks the bicycle or scooter model by vehicle type.
   /// All inputs are counted since the vehicle's last service.
+  /// [km] is GPS distance (walk-ins are not tracked, so it can be 0).
   static double breakdownChance({
     required int rentals,
     required double rideHours,
+    required double km,
     required int issues,
     required int daysSinceService,
     required bool isBicycle,
@@ -70,6 +76,7 @@ class MaintenanceModel {
     final score = w.intercept +
         w.rentals * rentals +
         w.rideHours * rideHours +
+        w.km * km +
         w.issues * issues +
         w.daysSinceService * daysSinceService;
     // 2. Sigmoid: turns the score into a chance between 0 and 1.

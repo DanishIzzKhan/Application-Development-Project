@@ -1172,11 +1172,14 @@ class OwnerApi {
       }
 
       final rentalRows = await supabase.from('rentals').select(
-          'id, vehicle_id, status, blocks_booked, scheduled_start_time');
+          'id, vehicle_id, status, blocks_booked, scheduled_start_time, distance_km');
 
       final Map<String, String> rentalToVehicle = {};
       final Map<String, int> rentalCounts = {};
       final Map<String, int> totalMinutes = {};
+      // GPS distance since the last service (ADP-227). Walk-ins are not
+      // tracked, so their rentals add 0 km.
+      final Map<String, double> totalKm = {};
       // First rental since the last service: used for "days since service"
       // when a vehicle has never been serviced (ADP-199).
       final Map<String, DateTime> firstRentalAt = {};
@@ -1207,6 +1210,8 @@ class OwnerApi {
         final blocks = (r['blocks_booked'] as num?)?.toInt() ?? 1;
         totalMinutes[vId] =
             (totalMinutes[vId] ?? 0) + (blocks * OwnerRental.blockMinutes);
+        final km = (r['distance_km'] as num?)?.toDouble() ?? 0;
+        totalKm[vId] = (totalKm[vId] ?? 0) + km;
       }
 
       final Map<String, int> issueCounts = {};
@@ -1269,6 +1274,7 @@ class OwnerApi {
         final rentals = rentalCounts[vId] ?? 0;
         final mins = totalMinutes[vId] ?? 0;
         final hours = mins / 60.0;
+        final km = totalKm[vId] ?? 0;
         final issues = issueCounts[vId] ?? 0;
         final lastService = lastServiceAt[vId];
 
@@ -1288,6 +1294,7 @@ class OwnerApi {
         double score = MaintenanceModel.breakdownChance(
           rentals: rentals,
           rideHours: hours,
+          km: km,
           issues: issues,
           daysSinceService: days < 0 ? 0 : days,
           isBicycle: isBicycle,
@@ -1324,7 +1331,8 @@ class OwnerApi {
         ];
         if (rentals > 0) {
           final hrsText = hours >= 1
-              ? ' (${hours.toStringAsFixed(hours % 1 == 0 ? 0 : 1)} ride hrs)'
+              ? ' (${hours.toStringAsFixed(hours % 1 == 0 ? 0 : 1)} ride hrs'
+                  '${km >= 0.1 ? ', ${km.toStringAsFixed(1)} km' : ''})'
               : '';
           parts.add(
               '$rentals ${rentals == 1 ? 'rental' : 'rentals'}$hrsText since last service');
