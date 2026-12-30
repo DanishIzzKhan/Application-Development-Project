@@ -9,6 +9,7 @@ import '../widgets/bike_loader.dart';
 import '../widgets/friendly_error.dart';
 import 'o7_live_map.dart';
 import 'o7b_route_history.dart';
+import 'o8b_report_details.dart';
 
 enum _AlertFilter { all, unread, geofence, gps, overdue, payments }
 
@@ -395,6 +396,21 @@ class _O8AlertsScreenState extends State<O8AlertsScreen> {
 
     final meta = _classify(snapshot);
     final title = (snapshot['title'] ?? 'Alert').toString();
+
+    // Customer report (C11): open what they wrote + their photo (ADP-230).
+    final type = (snapshot['type'] ?? '').toString().toLowerCase();
+    final rentalId = _extractRentalId(snapshot);
+    if (type == 'issue_report' && rentalId.isNotEmpty) {
+      Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => ReportDetailsScreen(
+            rentalId: rentalId,
+            alertAt: DateTime.tryParse('${snapshot['created_at']}')?.toLocal(),
+          ),
+        ),
+      );
+      return;
+    }
 
     if (meta.isMapAlert) {
       _openLiveMap();
