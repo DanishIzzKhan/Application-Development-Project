@@ -52,6 +52,10 @@ class _EndRentalScreenState extends State<EndRentalScreen> {
 
   bool _busy = false; // saving to the database
 
+  /// The condition saved at handover on O5 (ADP-231), shown above
+  /// "Condition at return" so the owner can compare.
+  PickupCheck? _pickup;
+
   /// Minutes the vehicle came back before the booked end (no refund).
   int get _earlyMin {
     final m = _r.scheduledEnd.difference(_returnTime).inMinutes;
@@ -70,6 +74,86 @@ class _EndRentalScreenState extends State<EndRentalScreen> {
     super.initState();
     // Redraw while typing, so the End button turns dark once filled.
     _issueNote.addListener(() => setState(() {}));
+    if (_r.fromDatabase) _loadPickup();
+  }
+
+  Future<void> _loadPickup() async {
+    try {
+      final p = await OwnerApi.fetchPickupCheck(_r.id);
+      if (mounted) setState(() => _pickup = p);
+    } catch (e) {
+      debugPrint('Handover check not loaded: $e');
+    }
+  }
+
+  void _openPhoto(String url) {
+    Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => Scaffold(
+        backgroundColor: Colors.black,
+        appBar: AppBar(
+            backgroundColor: Colors.black, foregroundColor: Colors.white),
+        body: Center(
+          child: InteractiveViewer(
+            maxScale: 5,
+            child: Image.network(url, fit: BoxFit.contain),
+          ),
+        ),
+      ),
+    ));
+  }
+
+  /// "At handover: Minor issue – scratch on frame" (+ photo), or
+  /// "At handover: Good".
+  Widget _pickupCard(PickupCheck p) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: p.isGood ? AppColors.surface : AppColors.amberSoft,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('At handover: ${p.condition}',
+                    style: inter(14, weight: FontWeight.w700)),
+                if (p.notes != null) ...[
+                  const SizedBox(height: 4),
+                  Text(p.notes!, style: inter(13, color: AppColors.text2)),
+                ],
+                if (!p.isGood) ...[
+                  const SizedBox(height: 4),
+                  Text('Already there before the rental.',
+                      style: inter(12, color: AppColors.hint)),
+                ],
+              ],
+            ),
+          ),
+          if (p.photoUrl != null) ...[
+            const SizedBox(width: 10),
+            GestureDetector(
+              onTap: () => _openPhoto(p.photoUrl!),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(10),
+                child: Image.network(p.photoUrl!,
+                    width: 72,
+                    height: 72,
+                    fit: BoxFit.cover,
+                    errorBuilder: (c, e, s) => const SizedBox(
+                        width: 72,
+                        height: 72,
+                        child: Icon(Icons.broken_image_outlined))),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
   }
 
   @override
@@ -392,6 +476,10 @@ class _EndRentalScreenState extends State<EndRentalScreen> {
           // ---- Condition ----
           const SectionTitle('Condition at return'),
           const SizedBox(height: 10),
+          if (_pickup != null) ...[
+            _pickupCard(_pickup!),
+            const SizedBox(height: 10),
+          ],
           ConditionChips(
             value: _condition,
             onChanged: (c) => setState(() => _condition = c),
