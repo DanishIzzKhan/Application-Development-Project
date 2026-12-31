@@ -4,6 +4,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../services/api.dart';
 import '../services/customer_api.dart';
+import '../widgets/auto_refresh.dart';
 import '../theme.dart';
 import '../widgets/app_nav.dart';
 import '../widgets/friendly_error.dart';
@@ -22,7 +23,8 @@ class MyRentalsScreen extends StatefulWidget {
   State<MyRentalsScreen> createState() => _MyRentalsScreenState();
 }
 
-class _MyRentalsScreenState extends State<MyRentalsScreen> {
+class _MyRentalsScreenState extends State<MyRentalsScreen>
+    with AutoRefresh<MyRentalsScreen> {
   bool _loading = true;
   String? _error;
   List<Map<String, dynamic>> _current = [];
@@ -37,19 +39,26 @@ class _MyRentalsScreenState extends State<MyRentalsScreen> {
     _ticker = Timer.periodic(const Duration(seconds: 30), (_) {
       if (mounted && _current.isNotEmpty) setState(() {});
     });
+    startAutoRefresh();
   }
 
   @override
+  Future<void> silentRefresh() => _load(silent: true);
+
+  @override
   void dispose() {
+    stopAutoRefresh();
     _ticker?.cancel();
     super.dispose();
   }
 
-  Future<void> _load() async {
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
+  Future<void> _load({bool silent = false}) async {
+    if (!silent) {
+      setState(() {
+        _loading = true;
+        _error = null;
+      });
+    }
     try {
       final userId = Supabase.instance.client.auth.currentUser?.id;
       if (userId == null) throw Exception('Not logged in');
@@ -85,11 +94,11 @@ class _MyRentalsScreenState extends State<MyRentalsScreen> {
         _unread = unread;
       });
     } on PostgrestException catch (e) {
-      if (mounted) setState(() => _error = friendlyError(e));
+      if (mounted && !silent) setState(() => _error = friendlyError(e));
     } catch (e) {
-      if (mounted) setState(() => _error = friendlyError(e));
+      if (mounted && !silent) setState(() => _error = friendlyError(e));
     } finally {
-      if (mounted) setState(() => _loading = false);
+      if (mounted && !silent) setState(() => _loading = false);
     }
   }
 

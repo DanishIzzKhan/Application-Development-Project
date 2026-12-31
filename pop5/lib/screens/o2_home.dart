@@ -1,3 +1,4 @@
+import '../widgets/auto_refresh.dart';
 import '../theme.dart';
 import '../widgets/bike_loader.dart';
 import '../widgets/friendly_error.dart';
@@ -27,7 +28,8 @@ class O2HomeScreen extends StatefulWidget {
   State<O2HomeScreen> createState() => _O2HomeScreenState();
 }
 
-class _O2HomeScreenState extends State<O2HomeScreen> {
+class _O2HomeScreenState extends State<O2HomeScreen>
+    with AutoRefresh<O2HomeScreen> {
   static const Color _dark = AppColors.ink;
   static const Color _muted = AppColors.text2;
 
@@ -38,9 +40,22 @@ class _O2HomeScreenState extends State<O2HomeScreen> {
   void initState() {
     super.initState();
     _loadDashboard();
+    startAutoRefresh();
   }
 
-  Future<void> _loadDashboard() async {
+  @override
+  void dispose() {
+    stopAutoRefresh();
+    super.dispose();
+  }
+
+  @override
+  int? get ownerTabIndex => 0;
+
+  @override
+  Future<void> silentRefresh() => _loadDashboard(silent: true);
+
+  Future<void> _loadDashboard({bool silent = false}) async {
     try {
       final res = await OwnerApi.fetchDashboardData();
       if (!mounted) return;
@@ -50,6 +65,7 @@ class _O2HomeScreenState extends State<O2HomeScreen> {
       });
     } catch (e) {
       if (!mounted) return;
+      if (silent) return; // keep what is on screen
       setState(() => _loading = false);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(friendlyError(e, 'Failed to load dashboard'))),

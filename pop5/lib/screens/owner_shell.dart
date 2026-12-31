@@ -1,3 +1,4 @@
+import '../widgets/auto_refresh.dart';
 import 'package:flutter/material.dart';
 
 import '../services/api.dart';
@@ -46,6 +47,12 @@ class _OwnerShellState extends State<OwnerShell>
   );
 
   @override
+  void initState() {
+    super.initState();
+    ownerTab.value = _tab;
+  }
+
+  @override
   void dispose() {
     _fade.dispose();
     super.dispose();
@@ -54,6 +61,7 @@ class _OwnerShellState extends State<OwnerShell>
   void _selectTab(int i) {
     if (i == _tab) return;
     setState(() => _tab = i);
+    ownerTab.value = i; // tells that tab to reload now
     _fade.forward(from: 0);
   }
 
