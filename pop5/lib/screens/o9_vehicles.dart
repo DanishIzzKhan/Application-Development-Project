@@ -1,3 +1,4 @@
+import '../widgets/auto_refresh.dart';
 import '../widgets/bike_loader.dart';
 import '../widgets/friendly_error.dart';
 import 'package:flutter/material.dart';
@@ -15,7 +16,8 @@ class O9VehiclesScreen extends StatefulWidget {
   State<O9VehiclesScreen> createState() => _O9VehiclesScreenState();
 }
 
-class _O9VehiclesScreenState extends State<O9VehiclesScreen> {
+class _O9VehiclesScreenState extends State<O9VehiclesScreen>
+    with AutoRefresh<O9VehiclesScreen> {
   String _selectedCategory = 'All';
   List<Vehicle> _vehicles = [];
   bool _loading = true;
@@ -33,13 +35,28 @@ class _O9VehiclesScreenState extends State<O9VehiclesScreen> {
   void initState() {
     super.initState();
     _loadVehicles();
+    startAutoRefresh();
   }
 
-  Future<void> _loadVehicles() async {
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
+  @override
+  void dispose() {
+    stopAutoRefresh();
+    super.dispose();
+  }
+
+  @override
+  int? get ownerTabIndex => 3;
+
+  @override
+  Future<void> silentRefresh() => _loadVehicles(silent: true);
+
+  Future<void> _loadVehicles({bool silent = false}) async {
+    if (!silent) {
+      setState(() {
+        _loading = true;
+        _error = null;
+      });
+    }
     try {
       final list = await Api.fetchOwnerVehicles();
       if (mounted) {
@@ -49,6 +66,7 @@ class _O9VehiclesScreenState extends State<O9VehiclesScreen> {
         });
       }
     } catch (e) {
+      if (silent) return;
       if (mounted) {
         setState(() {
           _error = friendlyError(e);

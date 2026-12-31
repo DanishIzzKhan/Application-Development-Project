@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import '../widgets/auto_refresh.dart';
 import '../widgets/bike_loader.dart';
 import 'package:flutter/material.dart';
 
@@ -26,7 +27,8 @@ class RentalsScreen extends StatefulWidget {
   State<RentalsScreen> createState() => RentalsScreenState();
 }
 
-class RentalsScreenState extends State<RentalsScreen> {
+class RentalsScreenState extends State<RentalsScreen>
+    with AutoRefresh<RentalsScreen> {
   /// Bookings loaded from Supabase.
   List<OwnerRental> _dbRentals = [];
 
@@ -50,7 +52,10 @@ class RentalsScreenState extends State<RentalsScreen> {
   @override
   void initState() {
     super.initState();
-    if (!AppConfig.uiPreviewMode) _load();
+    if (!AppConfig.uiPreviewMode) {
+      _load();
+      startAutoRefresh();
+    }
     _clock = Timer.periodic(const Duration(minutes: 1), (_) {
       if (mounted) setState(() {});
     });
@@ -58,9 +63,16 @@ class RentalsScreenState extends State<RentalsScreen> {
 
   @override
   void dispose() {
+    stopAutoRefresh();
     _clock?.cancel();
     super.dispose();
   }
+
+  @override
+  int? get ownerTabIndex => 1;
+
+  @override
+  Future<void> silentRefresh() => _load(silent: true);
 
   /// Overdue = started, not returned yet, and past its end time. Walk-ins
   /// and app bookings alike; the same rule as the overdue alert (ADP-215).
@@ -68,8 +80,8 @@ class RentalsScreenState extends State<RentalsScreen> {
       r.status == 'active' && !r.isReturned && r.minutesLate(now) > 0;
 
   /// (Re)loads the bookings from Supabase.
-  Future<void> _load() async {
-    setState(() => _loadFailed = false);
+  Future<void> _load({bool silent = false}) async {
+    if (!silent) setState(() => _loadFailed = false);
     try {
       final rows = await OwnerApi.fetchOpenRentals();
       if (!mounted) return;
@@ -79,6 +91,7 @@ class RentalsScreenState extends State<RentalsScreen> {
       });
     } catch (e) {
       debugPrint('Rentals: could not load bookings. $e');
+      if (silent) return; // keep the list that is on screen
       if (mounted) {
         setState(() {
           _loading = false;

@@ -1,3 +1,4 @@
+import '../widgets/auto_refresh.dart';
 import '../theme.dart';
 import '../widgets/bike_loader.dart';
 import '../widgets/friendly_error.dart';
@@ -11,7 +12,8 @@ class O11PaymentsScreen extends StatefulWidget {
   State<O11PaymentsScreen> createState() => _O11PaymentsScreenState();
 }
 
-class _O11PaymentsScreenState extends State<O11PaymentsScreen> {
+class _O11PaymentsScreenState extends State<O11PaymentsScreen>
+    with AutoRefresh<O11PaymentsScreen> {
   static const Color _dark = AppColors.ink;
   static const Color _muted = AppColors.text2;
   static const Color _border = AppColors.divider;
@@ -25,13 +27,28 @@ class _O11PaymentsScreenState extends State<O11PaymentsScreen> {
   void initState() {
     super.initState();
     _loadPayments();
+    startAutoRefresh();
   }
 
-  Future<void> _loadPayments() async {
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
+  @override
+  void dispose() {
+    stopAutoRefresh();
+    super.dispose();
+  }
+
+  @override
+  Future<void> silentRefresh() async {
+    if (_submitting || _loading) return;
+    await _loadPayments(silent: true);
+  }
+
+  Future<void> _loadPayments({bool silent = false}) async {
+    if (!silent) {
+      setState(() {
+        _loading = true;
+        _error = null;
+      });
+    }
     try {
       final result = await OwnerApi.fetchPaymentsData();
       if (!mounted) return;
@@ -41,6 +58,7 @@ class _O11PaymentsScreenState extends State<O11PaymentsScreen> {
       });
     } catch (e) {
       if (!mounted) return;
+      if (silent) return;
       setState(() {
         _error = friendlyError(e);
         _loading = false;

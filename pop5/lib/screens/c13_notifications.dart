@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../widgets/auto_refresh.dart';
 import '../theme.dart';
 import '../widgets/app_nav.dart';
 import '../widgets/friendly_error.dart';
@@ -18,7 +19,8 @@ class NotificationsScreen extends StatefulWidget {
   State<NotificationsScreen> createState() => _NotificationsScreenState();
 }
 
-class _NotificationsScreenState extends State<NotificationsScreen> {
+class _NotificationsScreenState extends State<NotificationsScreen>
+    with AutoRefresh<NotificationsScreen> {
   bool _loading = true;
   String? _error;
   List<Map<String, dynamic>> _items = [];
@@ -27,13 +29,25 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
   void initState() {
     super.initState();
     _load();
+    startAutoRefresh();
   }
 
-  Future<void> _load() async {
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
+  @override
+  void dispose() {
+    stopAutoRefresh();
+    super.dispose();
+  }
+
+  @override
+  Future<void> silentRefresh() => _load(silent: true);
+
+  Future<void> _load({bool silent = false}) async {
+    if (!silent) {
+      setState(() {
+        _loading = true;
+        _error = null;
+      });
+    }
     try {
       final userId = Supabase.instance.client.auth.currentUser?.id;
       if (userId == null) throw Exception('Not logged in');
@@ -51,11 +65,11 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
         ];
       });
     } on PostgrestException catch (e) {
-      if (mounted) setState(() => _error = friendlyError(e));
+      if (mounted && !silent) setState(() => _error = friendlyError(e));
     } catch (e) {
-      if (mounted) setState(() => _error = friendlyError(e));
+      if (mounted && !silent) setState(() => _error = friendlyError(e));
     } finally {
-      if (mounted) setState(() => _loading = false);
+      if (mounted && !silent) setState(() => _loading = false);
     }
   }
 
