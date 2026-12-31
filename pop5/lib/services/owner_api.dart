@@ -853,6 +853,14 @@ class OwnerApi {
         final rentalStatus =
             (rentalMap?['status'] ?? '').toString().toLowerCase();
 
+        // A booking that was cancelled or expired never took this payment, so
+        // it is neither "waiting confirmation" nor a failed charge.
+        if ((status == 'pending' || status == 'failed') &&
+            (rentalStatus == 'cancelled' || rentalStatus == 'expired') &&
+            (type == 'upfront' || type == 'extension')) {
+          continue;
+        }
+
         if (status == 'completed') {
           final rawTs = (p['paid_at'] ?? p['created_at'])?.toString();
           String datePrefix = '';
@@ -927,7 +935,7 @@ class OwnerApi {
         final r = Map<String, dynamic>.from(raw as Map);
         final rId = (r['id'] ?? '').toString();
         final rStatus = (r['status'] ?? '').toString().toLowerCase();
-        if (rId.isEmpty || rStatus == 'cancelled') continue;
+        if (rId.isEmpty || rStatus == 'cancelled' || rStatus == 'expired') continue;
 
         final vMap = r['vehicles'] as Map?;
         final vehicleTitle = vMap != null ? _vehicleTitle(vMap) : 'Vehicle';
