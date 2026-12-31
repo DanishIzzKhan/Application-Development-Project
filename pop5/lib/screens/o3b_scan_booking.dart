@@ -239,7 +239,6 @@ class _ScanBookingScreenState extends State<ScanBookingScreen> {
                   textAlign: TextAlign.center,
                   style:
                       inter(15, weight: FontWeight.w600, color: Colors.white)),
-              if (kDebugMode) _debugSimulate(),
               const SizedBox(height: 28),
               _manualCard(),
             ],
@@ -365,25 +364,6 @@ class _ScanBookingScreenState extends State<ScanBookingScreen> {
             ),
           ),
         ],
-      ),
-    );
-  }
-
-  /// Debug builds only (running from VS Code / terminal), never in the real
-  /// app: pretend the camera read a QR, because there's no customer QR to
-  /// scan yet.
-  Widget _debugSimulate() {
-    final withQr = widget.rentals.where((r) => r.qrToken != null).toList();
-    if (withQr.isEmpty) return const SizedBox.shrink();
-    return Padding(
-      padding: const EdgeInsets.only(top: 12),
-      child: TextButton.icon(
-        onPressed: () => _open(withQr.first,
-            notFoundLine: 'This QR is not an ISYGEAR booking.'),
-        icon: const Icon(Icons.bug_report_outlined,
-            size: 18, color: Colors.white54),
-        label: Text('Simulate scan (debug only)',
-            style: inter(13, color: Colors.white54)),
       ),
     );
   }
