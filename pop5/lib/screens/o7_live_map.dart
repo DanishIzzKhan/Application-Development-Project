@@ -5,9 +5,9 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../screens/o7b_route_history.dart';
 import '../services/api.dart';
-import '../services/gps_simulator.dart';
 import '../services/owner_api.dart';
 import '../theme.dart';
+import '../widgets/auto_refresh.dart';
 import '../widgets/bike_loader.dart';
 import '../widgets/friendly_error.dart';
 
@@ -18,7 +18,8 @@ class O7LiveMapScreen extends StatefulWidget {
   State<O7LiveMapScreen> createState() => _O7LiveMapScreenState();
 }
 
-class _O7LiveMapScreenState extends State<O7LiveMapScreen> {
+class _O7LiveMapScreenState extends State<O7LiveMapScreen>
+    with AutoRefresh<O7LiveMapScreen> {
   static const Color _dark = AppColors.ink;
   static const Color _muted = AppColors.text2;
   static const Color _border = AppColors.divider;
@@ -29,22 +30,13 @@ class _O7LiveMapScreenState extends State<O7LiveMapScreen> {
   static const Color _noSignalColor = Color(0xFF6B7280);
 
   final MapController _mapController = MapController();
-  final GpsSimulator _simulator = GpsSimulator();
   RealtimeChannel? _vehicleChannel;
 
   OwnerLiveMapData? _data;
   bool _loading = true;
   bool _refreshing = false;
-  bool _updating = false;
   bool _mapReady = false;
   String? _error;
-
-  // Active GPS simulation state
-  String? _simulatingRentalId;
-  String? _simulatingCode;
-  SimRoute? _simulatingRoute;
-  String? _simStatusText;
-  int _simStepCount = 0;
 
   // Top unified feedback banner state (green = success, red = error)
   String? _bannerTitle;
@@ -56,11 +48,22 @@ class _O7LiveMapScreenState extends State<O7LiveMapScreen> {
     super.initState();
     _loadMap();
     _subscribeRealtimeGps();
+    startAutoRefresh();
   }
+
+  // realtime pushes each move; this also catches anything it misses
+  @override
+  Duration get autoRefreshEvery => const Duration(seconds: 10);
+
+  @override
+  int? get ownerTabIndex => 2;
+
+  @override
+  Future<void> silentRefresh() => _loadMap(silent: true);
 
   @override
   void dispose() {
-    _simulator.stop();
+    stopAutoRefresh();
     if (_vehicleChannel != null) {
       supabase.removeChannel(_vehicleChannel!);
     }
@@ -168,249 +171,6 @@ class _O7LiveMapScreenState extends State<O7LiveMapScreen> {
         ),
       ),
     );
-  }
-
-  Future<void> _toggleVehicleGeofence(TrackedVehicleMapItem item) async {
-    if (_updating) return;
-    if (_simulator.isRunning) {
-      _stopSimulation();
-    }
-    setState(() => _updating = true);
-    try {
-      final radius = _data?.geofenceRadiusMeters ?? 800.0;
-      final nextOutside = !item.isOutsideGeofence;
-      await OwnerApi.setVehicleGeofenceDemoPosition(
-        item: item,
-        placeOutside: nextOutside,
-        parkCenter: _data?.parkCenter,
-        radiusMeters: radius,
-      );
-      if (!mounted) return;
-      _showTopBanner(
-        title: nextOutside
-            ? 'Geofence breach simulated'
-            : 'Vehicle returned to campus',
-        message: nextOutside
-            ? '${item.shortCode} crossed outside the ${radius.round()}m geofence (alert logged)'
-            : '${item.shortCode} returned inside the ${radius.round()}m geofence',
-        isError: false,
-      );
-      await _loadMap(silent: true);
-      final updated = _data?.trackedVehicles
-          .where((v) => v.vehicleId == item.vehicleId)
-          .firstOrNull;
-      if (updated != null) {
-        _focusOnVehicle(updated);
-      }
-    } catch (e) {
-      if (!mounted) return;
-      _showTopBanner(
-        title: 'Failed to update GPS position',
-        message: friendlyError(e),
-        isError: true,
-      );
-    } finally {
-      if (mounted) setState(() => _updating = false);
-    }
-  }
-
-  Future<void> _showSimSheet(TrackedVehicleMapItem item) async {
-    final radius = (_data?.geofenceRadiusMeters ?? 800.0).round();
-    final route = await showModalBottomSheet<SimRoute>(
-      context: context,
-      backgroundColor: Colors.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
-      ),
-      builder: (sheetContext) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Simulate GPS · ${item.shortCode}',
-                style: inter(17, weight: FontWeight.w800, color: _dark),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                'Sends breadcrumbs every 3s through the server RPC using the ${radius}m geofence.',
-                style: const TextStyle(fontSize: 12.5, color: _muted),
-              ),
-              const SizedBox(height: 14),
-              _simOptionTile(
-                context: sheetContext,
-                icon: Icons.check_circle_outline,
-                color: _insideColor,
-                title: 'Inside safe zone',
-                subtitle:
-                    'Moves smoothly around campus well inside the boundary.',
-                route: SimRoute.inside,
-              ),
-              const SizedBox(height: 8),
-              _simOptionTile(
-                context: sheetContext,
-                icon: Icons.warning_amber_rounded,
-                color: _nearColor,
-                title: 'Near boundary (warning band)',
-                subtitle: 'Enters the inner 100m warning ring without exiting.',
-                route: SimRoute.warning,
-              ),
-              const SizedBox(height: 8),
-              _simOptionTile(
-                context: sheetContext,
-                icon: Icons.gpp_maybe_outlined,
-                color: _outsideColor,
-                title: 'Cross outside geofence',
-                subtitle:
-                    'Moves inside -> warning -> outside to trigger alerts.',
-                route: SimRoute.outside,
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-    if (route != null && mounted) {
-      _startSimulation(item, route);
-    }
-  }
-
-  Widget _simOptionTile({
-    required BuildContext context,
-    required IconData icon,
-    required Color color,
-    required String title,
-    required String subtitle,
-    required SimRoute route,
-  }) {
-    return InkWell(
-      borderRadius: BorderRadius.circular(14),
-      onTap: () => Navigator.of(context).pop(route),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: _border),
-        ),
-        child: Row(
-          children: [
-            Icon(icon, color: color, size: 22),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    title,
-                    style: const TextStyle(
-                      fontSize: 13.5,
-                      fontWeight: FontWeight.w700,
-                      color: _dark,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    subtitle,
-                    style: const TextStyle(fontSize: 12, color: _muted),
-                  ),
-                ],
-              ),
-            ),
-            const Icon(Icons.chevron_right, size: 18, color: _muted),
-          ],
-        ),
-      ),
-    );
-  }
-
-  void _startSimulation(TrackedVehicleMapItem item, SimRoute route) {
-    final center = _data?.parkCenter ?? const LatLng(1.5605, 103.6385);
-    final radius = _data?.geofenceRadiusMeters ?? 800.0;
-    final routeName = switch (route) {
-      SimRoute.inside => 'inside',
-      SimRoute.warning => 'near boundary',
-      SimRoute.outside => 'outside',
-    };
-
-    setState(() {
-      _simulatingRentalId = item.rentalId;
-      _simulatingCode = item.shortCode;
-      _simulatingRoute = route;
-      _simStepCount = 0;
-      _simStatusText = 'Starting $routeName route for ${item.shortCode}...';
-    });
-
-    _simulator.start(
-      rentalId: item.rentalId,
-      route: route,
-      center: center,
-      radiusMeters: radius,
-      onStep: (point, status) {
-        if (!mounted) return;
-        setState(() {
-          _simStepCount++;
-          final statusSuffix =
-              (status != null && status.isNotEmpty) ? ' · state: $status' : '';
-          _simStatusText =
-              'Simulating ${item.shortCode} ($routeName) · point $_simStepCount$statusSuffix';
-        });
-        _loadMap(silent: true);
-        if (_mapReady) {
-          _mapController.move(point, _defaultZoomForRadius(radius) + 0.4);
-        }
-      },
-      onDone: () {
-        if (!mounted) return;
-        setState(() {
-          _simulatingRentalId = null;
-          _simulatingCode = null;
-          _simulatingRoute = null;
-          _simStatusText = null;
-        });
-        _loadMap(silent: true);
-        _showTopBanner(
-          title: 'GPS simulation complete',
-          message:
-              '${item.shortCode} finished the $routeName route. Tap Route on ${item.shortCode} to inspect breadcrumbs.',
-          isError: false,
-        );
-      },
-      onError: (error) {
-        if (!mounted) return;
-        setState(() {
-          _simulatingRentalId = null;
-          _simulatingCode = null;
-          _simulatingRoute = null;
-          _simStatusText = null;
-        });
-        _showTopBanner(
-          title: 'GPS simulation failed',
-          message: friendlyError(error),
-          isError: true,
-        );
-      },
-    );
-  }
-
-  void _stopSimulation({bool showBanner = false}) {
-    final code = _simulatingCode;
-    _simulator.stop();
-    if (!mounted) return;
-    setState(() {
-      _simulatingRentalId = null;
-      _simulatingCode = null;
-      _simulatingRoute = null;
-      _simStatusText = null;
-    });
-    if (showBanner && code != null) {
-      _showTopBanner(
-        title: 'Simulation stopped',
-        message: 'Stopped simulated GPS updates for $code.',
-        isError: false,
-      );
-    }
   }
 
   @override
@@ -575,57 +335,6 @@ class _O7LiveMapScreenState extends State<O7LiveMapScreen> {
     );
   }
 
-  Widget _buildSimulationStrip() {
-    final color = switch (_simulatingRoute) {
-      SimRoute.outside => _outsideColor,
-      SimRoute.warning => _nearColor,
-      _ => AppColors.teal,
-    };
-    return Container(
-      width: double.infinity,
-      margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.08),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: color.withValues(alpha: 0.65), width: 1.1),
-      ),
-      child: Row(
-        children: [
-          SizedBox(
-            width: 14,
-            height: 14,
-            child: CircularProgressIndicator(strokeWidth: 2, color: color),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              _simStatusText ?? 'Simulation running...',
-              style: TextStyle(
-                fontSize: 12.5,
-                fontWeight: FontWeight.w600,
-                color: color,
-              ),
-            ),
-          ),
-          const SizedBox(width: 8),
-          TextButton(
-            onPressed: () => _stopSimulation(showBanner: true),
-            style: TextButton.styleFrom(
-              foregroundColor: color,
-              visualDensity: VisualDensity.compact,
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-            ),
-            child: const Text(
-              'Stop',
-              style: TextStyle(fontWeight: FontWeight.w700),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
   Widget _buildContent() {
     final data = _data!;
     final tracked = data.trackedVehicles;
@@ -637,7 +346,6 @@ class _O7LiveMapScreenState extends State<O7LiveMapScreen> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         if (_bannerTitle != null) _buildTopBanner(),
-        if (_simulatingRentalId != null) _buildSimulationStrip(),
 
         // Interactive OpenStreetMap + shop_settings Geofence + 100m Warning Ring
         Container(
@@ -965,7 +673,7 @@ class _O7LiveMapScreenState extends State<O7LiveMapScreen> {
 
   String _buildWalkInFootnote(List<String> walkIns) {
     if (walkIns.isEmpty) {
-      return 'Walk-in rentals are not GPS-tracked. Tap a live row to center on the map, tap Sim to run a route simulation, or tap Route to view breadcrumbs.';
+      return 'Walk-in rentals are not GPS-tracked. Tap a live row to center on the map, or tap Route to view breadcrumbs.';
     }
     if (walkIns.length == 1) {
       return '${walkIns.first} (walk-in) is not tracked and does not appear on the map.';
@@ -1048,7 +756,6 @@ class _O7LiveMapScreenState extends State<O7LiveMapScreen> {
     required bool showQuickToggle,
   }) {
     final accent = _stateColor(item.geofenceState);
-    final isSimThis = _simulatingRentalId == item.rentalId;
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
@@ -1122,66 +829,6 @@ class _O7LiveMapScreenState extends State<O7LiveMapScreen> {
                   ),
                 ),
               ),
-              SizedBox(
-                height: 30,
-                child: OutlinedButton.icon(
-                  onPressed: _updating
-                      ? null
-                      : () {
-                          if (isSimThis) {
-                            _stopSimulation(showBanner: true);
-                          } else {
-                            _showSimSheet(item);
-                          }
-                        },
-                  icon: Icon(
-                    isSimThis ? Icons.stop_rounded : Icons.play_arrow_rounded,
-                    size: 15,
-                    color: isSimThis ? _outsideColor : _dark,
-                  ),
-                  label: Text(
-                    isSimThis ? 'Stop' : 'Sim',
-                    style: TextStyle(
-                      color: isSimThis ? _outsideColor : _dark,
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  style: OutlinedButton.styleFrom(
-                    side: BorderSide(
-                      color: isSimThis ? _outsideColor : _dark,
-                      width: 1.1,
-                    ),
-                    padding: const EdgeInsets.symmetric(horizontal: 10),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                  ),
-                ),
-              ),
-              if (showQuickToggle)
-                SizedBox(
-                  height: 30,
-                  child: OutlinedButton(
-                    onPressed:
-                        _updating ? null : () => _toggleVehicleGeofence(item),
-                    style: OutlinedButton.styleFrom(
-                      side: const BorderSide(color: _dark, width: 1.1),
-                      padding: const EdgeInsets.symmetric(horizontal: 10),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                    ),
-                    child: Text(
-                      item.isOutsideGeofence ? 'Return IN' : 'Move OUT',
-                      style: const TextStyle(
-                        color: _dark,
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                ),
             ],
           ),
         ],

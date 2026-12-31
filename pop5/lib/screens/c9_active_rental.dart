@@ -47,7 +47,7 @@ class _ActiveRentalScreenState extends State<ActiveRentalScreen> {
   /// From the GPS check: 'inside' | 'near' | 'outside' | 'denied' | 'stopped'.
   String _geo = 'pending';
   DateTime? _gpsStatusAt;
-  LocationReporter? _gps;
+  bool _gpsListening = false;
 
   // Geofence & live vehicle telemetry
   LatLng _parkCenter = _defaultParkCenter;
@@ -90,7 +90,8 @@ class _ActiveRentalScreenState extends State<ActiveRentalScreen> {
   void dispose() {
     _ticker?.cancel();
     _poll?.cancel();
-    _gps?.stop();
+    // the shared reporter keeps running after this screen closes
+    LocationReporter.status.removeListener(_onGpsStatus);
     if (_vehicleChannel != null) {
       supabase.removeChannel(_vehicleChannel!);
       _vehicleChannel = null;
@@ -126,9 +127,11 @@ class _ActiveRentalScreenState extends State<ActiveRentalScreen> {
     return 'inside';
   }
 
-  /// Combines live DB position (including simulator runs from O7) with the
-  /// phone's `LocationReporter` status so banners stay accurate in real time.
+  /// Combines live DB position with the phone's `LocationReporter` status so
+  /// banners stay accurate in real time.
   String get _effectiveGeo {
+    // these two always win: the shop cannot see the vehicle properly
+    if (_geo == 'mocked' || _geo == 'denied') return _geo;
     final dbState = _dbGeofenceState;
     if (dbState != null) {
       final localIsFresh =
@@ -245,7 +248,7 @@ class _ActiveRentalScreenState extends State<ActiveRentalScreen> {
       });
 
       if (parsed.actualEnd != null) {
-        _gps?.stop();
+        LocationReporter.stopAll();
       } else {
         _startGps();
       }
@@ -299,26 +302,30 @@ class _ActiveRentalScreenState extends State<ActiveRentalScreen> {
     }
   }
 
-  /// Sends the phone's position to the shop while the rental is running.
+  /// Makes sure the shared reporter is running and follows its status.
   void _startGps() {
-    if (_gps != null) return;
     final r = _r;
     if (r == null || r.actualEnd != null) return;
-    _gps = LocationReporter(
-      rentalId: widget.bookingId,
-      onStatus: (s) {
-        if (!mounted) return;
-        setState(() {
-          _geo = s;
-          _gpsStatusAt = DateTime.now();
-        });
-      },
-    )..start();
+    LocationReporter.ensureRunning(widget.bookingId);
+    if (!_gpsListening) {
+      _gpsListening = true;
+      LocationReporter.status.addListener(_onGpsStatus);
+    }
+    _onGpsStatus();
+  }
+
+  void _onGpsStatus() {
+    if (!mounted) return;
+    final s = LocationReporter.status.value;
+    if (s == _geo) return;
+    setState(() {
+      _geo = s;
+      _gpsStatusAt = DateTime.now();
+    });
   }
 
   void _retryGps() {
-    _gps?.stop();
-    _gps = null;
+    LocationReporter.stopAll();
     setState(() {
       _geo = 'pending';
       _gpsStatusAt = DateTime.now();
@@ -347,7 +354,9 @@ class _ActiveRentalScreenState extends State<ActiveRentalScreen> {
 
   /// The owner ended the rental: stop checking and show the receipt.
   void _rentalEnded() {
-    _gps?.stop();
+    LocationReporter.stopAll();
+    LocationReporter.status.removeListener(_onGpsStatus);
+    _gpsListening = false;
     _poll?.cancel();
     _ticker?.cancel();
     if (_vehicleChannel != null) {
@@ -497,6 +506,7 @@ class _ActiveRentalScreenState extends State<ActiveRentalScreen> {
     final nearBoundary = effectiveGeo == 'near';
     final outsideBoundary = effectiveGeo == 'outside';
     final locationOff = effectiveGeo == 'denied';
+    final mockedLocation = effectiveGeo == 'mocked';
     final insideBoundary = effectiveGeo == 'inside';
     final hasFreshFix = _hasFreshFix;
     final distMeters = _distanceFromCenterMeters;
@@ -507,6 +517,7 @@ class _ActiveRentalScreenState extends State<ActiveRentalScreen> {
         nearBoundary ||
         outsideBoundary ||
         locationOff ||
+        mockedLocation ||
         insideBoundary;
 
     return FormScroll(
@@ -550,6 +561,13 @@ class _ActiveRentalScreenState extends State<ActiveRentalScreen> {
               ' Turn it on so the shop can see where the vehicle is.',
               AppColors.amber,
               AppColors.amberSoft)
+        else if (mockedLocation)
+          _banner(
+              Icons.gpp_bad_outlined,
+              'Fake location detected.',
+              ' Turn off mock locations so the shop can track the vehicle.',
+              AppColors.red,
+              AppColors.redSoft)
         else if (insideBoundary)
           _banner(
               Icons.location_on_outlined,

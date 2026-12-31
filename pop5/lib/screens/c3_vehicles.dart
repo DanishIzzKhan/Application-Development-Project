@@ -6,6 +6,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../models/vehicle.dart';
 import '../services/api.dart';
 import '../services/customer_api.dart';
+import '../services/location_reporter.dart';
 import '../widgets/auto_refresh.dart';
 import '../theme.dart';
 import '../widgets/app_nav.dart';
@@ -85,6 +86,14 @@ class _VehiclesScreenState extends State<VehiclesScreen>
         _types = results[3] as List<String>;
         _lateDue = results[4] as List<PendingLateCharge>;
       });
+      // keep sharing the location while a rental is running, wherever the
+      // customer is in the app
+      final running = results[1] as ({String id, String vehicle, DateTime end})?;
+      if (running != null) {
+        LocationReporter.ensureRunning(running.id);
+      } else {
+        LocationReporter.stopAll();
+      }
     } on PostgrestException catch (e) {
       if (mounted && !silent) setState(() => _error = friendlyError(e));
     } catch (e) {

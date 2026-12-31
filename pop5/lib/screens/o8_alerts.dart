@@ -5,6 +5,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../services/api.dart';
 import '../theme.dart';
+import '../widgets/auto_refresh.dart';
 import '../widgets/bike_loader.dart';
 import '../widgets/friendly_error.dart';
 import 'o7_live_map.dart';
@@ -51,7 +52,8 @@ class O8AlertsScreen extends StatefulWidget {
   State<O8AlertsScreen> createState() => _O8AlertsScreenState();
 }
 
-class _O8AlertsScreenState extends State<O8AlertsScreen> {
+class _O8AlertsScreenState extends State<O8AlertsScreen>
+    with AutoRefresh<O8AlertsScreen> {
   static const Color _dark = AppColors.ink;
   static const Color _muted = AppColors.text2;
   static const Color _border = AppColors.divider;
@@ -77,7 +79,11 @@ class _O8AlertsScreenState extends State<O8AlertsScreen> {
     super.initState();
     _loadAlerts();
     _subscribeRealtimeAlerts();
+    startAutoRefresh();
   }
+
+  @override
+  Future<void> silentRefresh() => _loadAlerts(silent: true);
 
   @override
   void didChangeDependencies() {
@@ -87,6 +93,7 @@ class _O8AlertsScreenState extends State<O8AlertsScreen> {
 
   @override
   void dispose() {
+    stopAutoRefresh();
     _reloadDebounce?.cancel();
     _undoBarTimer?.cancel();
     if (_notifChannel != null) {

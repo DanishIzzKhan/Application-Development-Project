@@ -24,7 +24,7 @@ mixin AutoRefresh<T extends StatefulWidget> on State<T> {
   /// Reload without a spinner and without showing an error.
   Future<void> silentRefresh();
 
-  Duration get autoRefreshEvery => const Duration(seconds: 20);
+  Duration get autoRefreshEvery => const Duration(seconds: 15);
 
   /// Owner bottom-bar tab number, or null for a normal screen.
   int? get ownerTabIndex => null;

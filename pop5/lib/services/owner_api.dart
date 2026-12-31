@@ -253,7 +253,7 @@ class OwnerLiveMapData {
   /// Tracked rentals whose phone has not sent a recent position.
   final List<String> noSignal;
 
-  /// Full records for no-signal rentals so O7 can still run the simulator or open route history.
+  /// Full records for no-signal rentals so O7 can still open route history.
   final List<TrackedVehicleMapItem> noSignalItems;
 
   const OwnerLiveMapData({
@@ -582,7 +582,7 @@ class OwnerApi {
             : 'Active';
 
         // Real position only. No recent fix = "no signal" (never a fake dot),
-        // but kept in noSignalItems so the owner can still simulate or view history.
+        // but kept in noSignalItems so the owner can still view history.
         final lat = double.tryParse(vMap?['lat']?.toString() ?? '');
         final lng = double.tryParse(vMap?['lng']?.toString() ?? '');
         final seen =
@@ -669,42 +669,6 @@ class OwnerApi {
       }
       rethrow;
     }
-  }
-
-  /// Sends one simulated GPS point through the server RPC (updates live marker,
-  /// logs route history, increments distance_km, and fires geofence alerts).
-  static Future<Map<String, dynamic>> simulateRentalPoint({
-    required String rentalId,
-    required double lat,
-    required double lng,
-  }) async {
-    final res = await supabase.rpc('simulate_rental_location', params: {
-      'p_rental_id': rentalId,
-      'p_lat': lat,
-      'p_lng': lng,
-    });
-    return res is Map ? Map<String, dynamic>.from(res) : {};
-  }
-
-  /// Places [item] either outside or safely inside the current geofence via the RPC.
-  static Future<void> setVehicleGeofenceDemoPosition({
-    required TrackedVehicleMapItem item,
-    required bool placeOutside,
-    LatLng? parkCenter,
-    double? radiusMeters,
-  }) async {
-    final center = parkCenter ?? const LatLng(_parkCenterLat, _parkCenterLng);
-    final radius = radiusMeters ?? _parkGeofenceRadiusMeters;
-    final target = _geoDistance.offset(
-      center,
-      placeOutside ? radius + 150.0 : radius * 0.25,
-      90, // East of center
-    );
-    await simulateRentalPoint(
-      rentalId: item.rentalId,
-      lat: target.latitude,
-      lng: target.longitude,
-    );
   }
 
   /// Loads recorded GPS breadcrumbs and distance for O7b Route History (ADP-64).

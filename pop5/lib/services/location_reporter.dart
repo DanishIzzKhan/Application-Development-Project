@@ -5,118 +5,102 @@ import 'package:geolocator/geolocator.dart';
 
 import 'api.dart';
 
-/// Sends the phone's position to the server while a rental is active.
+/// Sends the phone's position to the shop while a rental is active.
 ///
-/// status values given to [onStatus]:
+/// One shared reporter runs for the whole app (not for one screen), so
+/// tracking keeps going when the customer leaves the rental screen to look
+/// at vehicles, notifications and so on. Screens listen to [status]:
 ///   'inside' | 'near' | 'outside'  -> from the server's geofence check
 ///   'denied'                       -> location permission / service is off
+///   'mocked'                       -> the phone reports a fake location
+///   'weak'                         -> GPS too inaccurate right now (ignored)
 ///   'stopped'                      -> the rental is no longer active
 /// Works while the app is open (foreground).
 class LocationReporter {
-  static const Duration _interval = Duration(seconds: 15);
-  static const Duration _fixTimeout = Duration(seconds: 12);
+  /// How often the phone reports its position.
+  static const Duration every = Duration(seconds: 5);
+
+  static LocationReporter? _current;
+
+  /// Latest status of the shared reporter.
+  static final ValueNotifier<String> status = ValueNotifier<String>('pending');
+
+  /// Starts reporting for [rentalId] unless it is already running.
+  static void ensureRunning(String rentalId) {
+    final c = _current;
+    if (c != null && c.rentalId == rentalId && !c._stopped) return;
+    c?.stop();
+    status.value = 'pending';
+    _current = LocationReporter._(rentalId)..start();
+  }
+
+  /// Stops reporting (rental ended or finished).
+  static void stopAll() {
+    _current?.stop();
+    _current = null;
+    status.value = 'pending';
+  }
 
   final String rentalId;
-  final void Function(String status) onStatus;
-
   Timer? _timer;
-  int _runId = 0;
   bool _busy = false;
   bool _stopped = false;
-  bool _permissionRequested = false;
 
-  LocationReporter({required this.rentalId, required this.onStatus});
+  LocationReporter._(this.rentalId);
 
   Future<void> start() async {
-    final run = ++_runId;
-    _stopped = false;
-    _permissionRequested = false;
-    _timer?.cancel();
-    _timer = null;
-
-    await _tick(run);
-    if (_stopped || run != _runId) {
-      return;
-    }
-    _timer = Timer.periodic(_interval, (_) => _tick(run));
+    await _tick();
+    if (_stopped) return;
+    _timer = Timer.periodic(every, (_) => _tick());
   }
 
   void stop() {
-    _runId++;
     _stopped = true;
     _timer?.cancel();
-    _timer = null;
   }
 
   Future<bool> _allowed() async {
-    final serviceEnabled = await Geolocator.isLocationServiceEnabled();
-    if (!serviceEnabled) {
-      return false;
+    if (!await Geolocator.isLocationServiceEnabled()) return false;
+    var p = await Geolocator.checkPermission();
+    if (p == LocationPermission.denied) {
+      p = await Geolocator.requestPermission();
     }
-
-    var permission = await Geolocator.checkPermission();
-    if (permission == LocationPermission.denied && !_permissionRequested) {
-      _permissionRequested = true;
-      permission = await Geolocator.requestPermission();
-    }
-
-    return permission == LocationPermission.always ||
-        permission == LocationPermission.whileInUse;
+    return p == LocationPermission.always || p == LocationPermission.whileInUse;
   }
 
-  Future<void> _tick(int run) async {
-    if (_busy || _stopped || run != _runId) {
+  void _set(String s) {
+    if (!_stopped && identical(_current, this)) status.value = s;
+  }
+
+  Future<void> _tick() async {
+    if (_busy || _stopped) return;
+    // signed out: nothing to report
+    if (supabase.auth.currentUser == null) {
+      stop();
       return;
     }
     _busy = true;
     try {
-      final allowed = await _allowed();
-      if (_stopped || run != _runId) {
+      if (!await _allowed()) {
+        _set('denied');
         return;
       }
-      if (!allowed) {
-        onStatus('denied');
-        return;
-      }
-
       final pos = await Geolocator.getCurrentPosition(
         locationSettings: const LocationSettings(
           accuracy: LocationAccuracy.high,
-          timeLimit: _fixTimeout,
+          timeLimit: Duration(seconds: 10),
         ),
       );
-      if (_stopped || run != _runId) {
-        return;
-      }
-
       final res = await supabase.rpc('report_my_location', params: {
         'p_rental_id': rentalId,
         'p_lat': pos.latitude,
         'p_lng': pos.longitude,
+        'p_accuracy': pos.accuracy,
+        'p_mocked': pos.isMocked,
       });
-      if (_stopped || run != _runId) {
-        return;
-      }
-
-      final status = (res is Map ? res['status'] : null)?.toString();
-      if (status != null && status.isNotEmpty) {
-        onStatus(status);
-      }
-      if (status == 'stopped') {
-        stop();
-      }
-    } on PermissionDeniedException catch (e) {
-      debugPrint('Location permission denied: $e');
-      if (!_stopped && run == _runId) {
-        onStatus('denied');
-      }
-    } on LocationServiceDisabledException catch (e) {
-      debugPrint('Location service disabled: $e');
-      if (!_stopped && run == _runId) {
-        onStatus('denied');
-      }
-    } on TimeoutException catch (e) {
-      debugPrint('Location fix timed out: $e');
+      final s = (res is Map ? res['status'] : null)?.toString();
+      if (s != null) _set(s);
+      if (s == 'stopped') stop();
     } catch (e) {
       debugPrint('Location report skipped: $e');
     } finally {
