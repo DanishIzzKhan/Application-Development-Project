@@ -7,6 +7,7 @@ class ModelWeights {
   final double rideHours;
   final double km;
   final double issues;
+  final double reports;
   final double daysSinceService;
 
   const ModelWeights({
@@ -15,11 +16,13 @@ class ModelWeights {
     required this.rideHours,
     required this.km,
     required this.issues,
+    required this.reports,
     required this.daysSinceService,
   });
 }
 
-/// AI maintenance models (ADP-199, two models in ADP-213, km in ADP-227).
+/// AI maintenance models (ADP-199, two models in ADP-213, km in ADP-227,
+/// customer reports in ADP-235).
 ///
 /// Two logistic regression models trained in Google Colab on simulated
 /// data (see ai/maintenance_model.ipynb): one for bicycles and one for
@@ -41,33 +44,38 @@ class MaintenanceModel {
 
   // ---- Bicycle model: road, MTB, BMX, kids bike ----
   static const bicycle = ModelWeights(
-    intercept: -5.3453,
-    rentals: 0.0022,
-    rideHours: 0.0371,
-    km: 0.0032,
-    issues: 1.0062,
-    daysSinceService: 0.0403,
+    intercept: -5.7423,
+    rentals: 0.0073,
+    rideHours: 0.0446,
+    km: 0.0030,
+    issues: 0.8763,
+    reports: 0.6122,
+    daysSinceService: 0.0442,
   );
 
   // ---- Scooter model: kick scooter and push bike ----
   static const scooter = ModelWeights(
-    intercept: -5.5640,
-    rentals: 0.0495,
-    rideHours: 0.0326,
-    km: 0.0020,
-    issues: 0.8411,
-    daysSinceService: 0.0091,
+    intercept: -6.4468,
+    rentals: 0.0877,
+    rideHours: 0.0198,
+    km: 0.0023,
+    issues: 0.8910,
+    reports: 0.5737,
+    daysSinceService: 0.0110,
   );
 
   /// Chance (0.0 - 1.0) that the vehicle breaks down in the next 7 days.
   /// Picks the bicycle or scooter model by vehicle type.
   /// All inputs are counted since the vehicle's last service.
   /// [km] is GPS distance (walk-ins are not tracked, so it can be 0).
+  /// [issues] = problems the owner found in condition checks;
+  /// [reports] = problems customers reported in the app (C11).
   static double breakdownChance({
     required int rentals,
     required double rideHours,
     required double km,
     required int issues,
+    int reports = 0,
     required int daysSinceService,
     required bool isBicycle,
   }) {
@@ -78,6 +86,7 @@ class MaintenanceModel {
         w.rideHours * rideHours +
         w.km * km +
         w.issues * issues +
+        w.reports * reports +
         w.daysSinceService * daysSinceService;
     // 2. Sigmoid: turns the score into a chance between 0 and 1.
     return 1 / (1 + math.exp(-score));
