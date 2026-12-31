@@ -1215,6 +1215,40 @@ class OwnerApi {
         debugPrint('AI maintenance condition checks fallback: $e');
       }
 
+      // Customer reports from C11 "Report a problem" since the last
+      // service: a separate input of the model (ADP-235).
+      final Map<String, int> reportCounts = {};
+      final Map<String, String> latestReportNote = {};
+      try {
+        final reportRows = await supabase
+            .from('maintenance_logs')
+            .select('vehicle_id, issue_description, created_at')
+            .eq('log_type', 'customer_report')
+            .order('created_at', ascending: false);
+        for (final row in reportRows) {
+          final vId = (row['vehicle_id'] ?? '').toString();
+          if (vId.isEmpty) continue;
+          final lastService = lastServiceAt[vId];
+          final rawAt = row['created_at']?.toString();
+          if (lastService != null && rawAt != null) {
+            final at = DateTime.parse(rawAt).toLocal();
+            if (!at.isAfter(lastService)) continue; // fixed already
+          }
+          reportCounts[vId] = (reportCounts[vId] ?? 0) + 1;
+          final note = (row['issue_description'] ?? '')
+              .toString()
+              .replaceFirst(RegExp(r'^Problems:\s*'), '')
+              .split('\n')
+              .first
+              .trim();
+          if (note.isNotEmpty && !latestReportNote.containsKey(vId)) {
+            latestReportNote[vId] = note;
+          }
+        }
+      } catch (e) {
+        debugPrint('AI maintenance customer reports fallback: $e');
+      }
+
       final Map<String, Map<String, dynamic>> existingPreds = {};
       try {
         final predRows =
@@ -1248,6 +1282,9 @@ class OwnerApi {
         final hours = mins / 60.0;
         final km = totalKm[vId] ?? 0;
         final issues = issueCounts[vId] ?? 0;
+        final reports = reportCounts[vId] ?? 0;
+        // Safety rules below use every problem: owner-found + customer.
+        final problems = issues + reports;
         final lastService = lastServiceAt[vId];
 
         final existing = existingPreds[vId];
@@ -1268,6 +1305,7 @@ class OwnerApi {
           rideHours: hours,
           km: km,
           issues: issues,
+          reports: reports,
           daysSinceService: days < 0 ? 0 : days,
           isBicycle: isBicycle,
         );
@@ -1284,16 +1322,17 @@ class OwnerApi {
         final String priority;
         if (aiPriority == 'HIGH' ||
             isUnderRepair ||
-            (issues >= 2 && !isInspected)) {
+            (problems >= 2 && !isInspected)) {
           priority = 'HIGH';
-        } else if (aiPriority == 'MEDIUM' || (issues == 1 && !isInspected)) {
+        } else if (aiPriority == 'MEDIUM' ||
+            (problems == 1 && !isInspected)) {
           priority = 'MEDIUM';
         } else {
           priority = 'LOW';
         }
         // True when the badge comes from the issues rule, not the AI %.
         final badgeFromIssues =
-            !isUnderRepair && priority != aiPriority && issues > 0;
+            !isUnderRepair && priority != aiPriority && problems > 0;
 
         final List<String> parts = [
           // Already being repaired: a breakdown chance makes no sense.
@@ -1315,6 +1354,16 @@ class OwnerApi {
           // rule, not the AI %, decided the badge.
           final why = badgeFromIssues ? '$priority: ' : '';
           final what = '$issues ${issues == 1 ? 'issue' : 'issues'} reported';
+          parts.add(note != null && note.isNotEmpty
+              ? '$why$what ($note)'
+              : '$why$what');
+        }
+        if (reports > 0) {
+          final note = latestReportNote[vId];
+          // Only say why once, if the issues line above didn't.
+          final why = badgeFromIssues && issues == 0 ? '$priority: ' : '';
+          final what =
+              '$reports customer ${reports == 1 ? 'report' : 'reports'}';
           parts.add(note != null && note.isNotEmpty
               ? '$why$what ($note)'
               : '$why$what');
